@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="1180" viewBox="0 0 760 1180" font-family="Arial">
+<title>Подпрограмма A: построение графиков</title>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#000"/></marker></defs>
+<rect width="760" height="1180" fill="#fff"/>
+<rect x="220.0" y="20.0" width="160" height="40" rx="20.0" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="44.7" font-size="13" text-anchor="middle">Начало A</text>
+<path d="M144.0 89.0H470.0L456.0 141.0H130.0Z" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="111.7" font-size="13" text-anchor="middle">Прочитать текст из поля ввода</text>
+<text x="300.0" y="127.7" font-size="13" text-anchor="middle">(UTF-16 → UTF-8)</text>
+<rect x="130.0" y="174.0" width="340" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="196.7" font-size="13" text-anchor="middle">Разбить на строки, отбросить комментарии;</text>
+<text x="300.0" y="212.7" font-size="13" text-anchor="middle">лексический анализ</text>
+<rect x="130.0" y="259.0" width="340" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="281.7" font-size="13" text-anchor="middle">Синтаксический анализ (рекурсивный</text>
+<text x="300.0" y="297.7" font-size="13" text-anchor="middle">спуск) → дерево выражения (AST)</text>
+<rect x="130.0" y="344.0" width="340" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="366.7" font-size="13" text-anchor="middle">Подстановка констант и функций</text>
+<text x="300.0" y="382.7" font-size="13" text-anchor="middle">пользователя, проверка циклов</text>
+<path d="M300 428.0L400.0 470L300 512.0L200.0 470Z" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="466.7" font-size="13" text-anchor="middle">Ошибки</text>
+<text x="300.0" y="482.7" font-size="13" text-anchor="middle">ввода?</text>
+<rect x="130.0" y="544.0" width="340" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="566.7" font-size="13" text-anchor="middle">Классификация строки:</text>
+<text x="300.0" y="582.7" font-size="13" text-anchor="middle">y = f(x), x = g(y) или F(x, y) = 0</text>
+<rect x="130.0" y="629.0" width="340" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="651.7" font-size="13" text-anchor="middle">Символьная производная; компиляция</text>
+<text x="300.0" y="667.7" font-size="13" text-anchor="middle">в байткод (свёртка, CSE, регистры)</text>
+<path d="M142.0 714.0H458.0L470.0 726.0V766.0H130.0V726.0Z" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="736.7" font-size="13" text-anchor="middle">Для каждого графика</text>
+<text x="300.0" y="752.7" font-size="13" text-anchor="middle">(параллельно в пуле потоков)</text>
+<rect x="130.0" y="799.0" width="340" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="821.7" font-size="13" text-anchor="middle">Кривая: адаптивная выборка или</text>
+<text x="300.0" y="837.7" font-size="13" text-anchor="middle">marching squares (неявные)</text>
+<rect x="130.0" y="884.0" width="340" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<path d="M140.0 884.0V936.0M460.0 884.0V936.0" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="906.7" font-size="13" text-anchor="middle">Пересечения с осями</text>
+<text x="300.0" y="922.7" font-size="13" text-anchor="middle">(подпрограмма B)</text>
+<path d="M130.0 969.0H470.0V1009.0L458.0 1021.0H142.0L130.0 1009.0Z" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="999.7" font-size="13" text-anchor="middle">Конец цикла</text>
+<rect x="130.0" y="1049.0" width="340" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="1071.7" font-size="13" text-anchor="middle">Сетка и деления; отрисовка осей, кривых,</text>
+<text x="300.0" y="1087.7" font-size="13" text-anchor="middle">точек; обновление таблиц</text>
+<rect x="220.0" y="1130.0" width="160" height="40" rx="20.0" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="300.0" y="1154.7" font-size="13" text-anchor="middle">Конец A</text>
+<path d="M300.0 60.0 L300.0 89.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M300.0 141.0 L300.0 174.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M300.0 226.0 L300.0 259.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M300.0 311.0 L300.0 344.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M300.0 396.0 L300.0 428.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M300.0 512.0 L300.0 544.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<text x="306.0" y="529.3" font-size="12" text-anchor="start">нет</text>
+<path d="M300.0 596.0 L300.0 629.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M300.0 681.0 L300.0 714.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M300.0 766.0 L300.0 799.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M300.0 851.0 L300.0 884.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M300.0 936.0 L300.0 969.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M300.0 1021.0 L300.0 1049.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M300.0 1101.0 L300.0 1130.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M499.0 435.0H735.0L721.0 505.0H485.0Z" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="610.0" y="458.7" font-size="13" text-anchor="middle">Сообщение: строка, символ,</text>
+<text x="610.0" y="474.7" font-size="13" text-anchor="middle">текст ошибки; выделить</text>
+<text x="610.0" y="490.7" font-size="13" text-anchor="middle">фрагмент; запись в журнал</text>
+<path d="M400.0 470.0 L485.0 470.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<text x="406.0" y="467.3" font-size="12" text-anchor="start">да</text>
+<path d="M610.0 505.0 L610.0 535.0 L500.0 535.0 L500.0 570.0 L470.0 570.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<text x="600.0" y="555.0" font-size="11" text-anchor="middle">остальные строки строятся</text>
+</svg>

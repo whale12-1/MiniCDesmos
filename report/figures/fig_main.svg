@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="1060" viewBox="0 0 760 1060" font-family="Arial">
+<title>Общий алгоритм работы программы</title>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#000"/></marker></defs>
+<rect width="760" height="1060" fill="#fff"/>
+<rect x="170.0" y="20.0" width="160" height="40" rx="20.0" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="250.0" y="44.7" font-size="13" text-anchor="middle">Начало</text>
+<rect x="100.0" y="94.0" width="300" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="250.0" y="116.7" font-size="13" text-anchor="middle">Открыть журнал grapher.log,</text>
+<text x="250.0" y="132.7" font-size="13" text-anchor="middle">создать окно и элементы управления</text>
+<rect x="100.0" y="179.0" width="300" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="250.0" y="201.7" font-size="13" text-anchor="middle">Загрузить настройки grapher.ini</text>
+<text x="250.0" y="217.7" font-size="13" text-anchor="middle">(выражения, цвета, толщины, вид)</text>
+<rect x="100.0" y="264.0" width="300" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<path d="M110.0 264.0V316.0M390.0 264.0V316.0" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="250.0" y="286.7" font-size="13" text-anchor="middle">Построение графиков</text>
+<text x="250.0" y="302.7" font-size="13" text-anchor="middle">(подпрограмма A)</text>
+<path d="M114.0 349.0H400.0L386.0 401.0H100.0Z" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="250.0" y="371.7" font-size="13" text-anchor="middle">Ожидание события</text>
+<text x="250.0" y="387.7" font-size="13" text-anchor="middle">пользователя</text>
+<path d="M250 433.0L350.0 475L250 517.0L150.0 475Z" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="250.0" y="471.7" font-size="13" text-anchor="middle">Нажата</text>
+<text x="250.0" y="487.7" font-size="13" text-anchor="middle">«Построить»?</text>
+<path d="M250 548.0L350.0 590L250 632.0L150.0 590Z" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="250.0" y="586.7" font-size="13" text-anchor="middle">Колесо мыши,</text>
+<text x="250.0" y="602.7" font-size="13" text-anchor="middle">перетаскивание?</text>
+<path d="M250 663.0L350.0 705L250 747.0L150.0 705Z" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="250.0" y="701.7" font-size="13" text-anchor="middle">Сохранить</text>
+<text x="250.0" y="717.7" font-size="13" text-anchor="middle">в SVG?</text>
+<path d="M250 778.0L350.0 820L250 862.0L150.0 820Z" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="250.0" y="816.7" font-size="13" text-anchor="middle">Закрытие</text>
+<text x="250.0" y="832.7" font-size="13" text-anchor="middle">окна?</text>
+<rect x="100.0" y="894.0" width="300" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="250.0" y="916.7" font-size="13" text-anchor="middle">Сохранить настройки</text>
+<text x="250.0" y="932.7" font-size="13" text-anchor="middle">в grapher.ini</text>
+<rect x="170.0" y="985.0" width="160" height="40" rx="20.0" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="250.0" y="1009.7" font-size="13" text-anchor="middle">Конец</text>
+<path d="M250.0 60.0 L250.0 94.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M250.0 146.0 L250.0 179.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M250.0 231.0 L250.0 264.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M250.0 316.0 L250.0 349.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M250.0 401.0 L250.0 433.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M250.0 517.0 L250.0 548.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<text x="256.0" y="534.3" font-size="12" text-anchor="start">нет</text>
+<path d="M250.0 632.0 L250.0 663.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<text x="256.0" y="649.3" font-size="12" text-anchor="start">нет</text>
+<path d="M250.0 747.0 L250.0 778.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<text x="256.0" y="764.3" font-size="12" text-anchor="start">нет</text>
+<path d="M250.0 862.0 L250.0 894.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<text x="256.0" y="879.3" font-size="12" text-anchor="start">да</text>
+<path d="M250.0 946.0 L250.0 985.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="430.0" y="449.0" width="260" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<path d="M440.0 449.0V501.0M680.0 449.0V501.0" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="560.0" y="471.7" font-size="13" text-anchor="middle">Построение графиков</text>
+<text x="560.0" y="487.7" font-size="13" text-anchor="middle">(подпрограмма A)</text>
+<path d="M350.0 475.0 L430.0 475.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<text x="356.0" y="472.3" font-size="12" text-anchor="start">да</text>
+<rect x="430.0" y="564.0" width="260" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="560.0" y="586.7" font-size="13" text-anchor="middle">Изменить центр и масштаб;</text>
+<text x="560.0" y="602.7" font-size="13" text-anchor="middle">расчёт сцены и отрисовка</text>
+<path d="M350.0 590.0 L430.0 590.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<text x="356.0" y="587.3" font-size="12" text-anchor="start">да</text>
+<rect x="430.0" y="679.0" width="260" height="52" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<path d="M440.0 679.0V731.0M680.0 679.0V731.0" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+<text x="560.0" y="701.7" font-size="13" text-anchor="middle">Экспорт SVG: все графики</text>
+<text x="560.0" y="717.7" font-size="13" text-anchor="middle">или выбранный (цвет, толщина)</text>
+<path d="M350.0 705.0 L430.0 705.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<text x="356.0" y="702.3" font-size="12" text-anchor="start">да</text>
+<path d="M690.0 475.0 L715.0 475.0" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M690.0 590.0 L715.0 590.0" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M690.0 705.0 L715.0 705.0" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M715.0 705.0 L715.0 375.0 L393.0 375.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M150.0 820.0 L40.0 820.0 L40.0 375.0 L100.0 375.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<text x="116.0" y="816.3" font-size="12" text-anchor="start">нет</text>
+</svg>

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="560" viewBox="0 0 820 560" font-family="Arial">
+<title>Структура программы</title>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#000"/></marker></defs>
+<rect width="820" height="560" fill="#fff"/>
+<rect x="20" y="20" width="780" height="90" rx="6" fill="#f3f6fb" stroke="#000" stroke-width="1.3"/>
+<text x="410.0" y="43.0" font-size="14" text-anchor="middle">Графический интерфейс — ui/ (Win32 API, Common Controls v6)</text>
+<text x="410.0" y="73.8" font-size="12" text-anchor="middle">поле ввода · кнопки · список графиков (цвет, толщина, видимость) · таблица пересечений</text>
+<text x="410.0" y="88.8" font-size="12" text-anchor="middle">сообщения об ошибках · холст: масштаб колесом, перемещение мышью · меню · пакетный режим</text>
+<rect x="20" y="150" width="250" height="110" rx="6" fill="#f3f6fb" stroke="#000" stroke-width="1.3"/>
+<text x="145.0" y="173.0" font-size="14" text-anchor="middle">Выражения — expr/</text>
+<text x="145.0" y="206.3" font-size="12" text-anchor="middle">лексер, рекурсивный спуск, AST,</text>
+<text x="145.0" y="221.3" font-size="12" text-anchor="middle">определения пользователя,</text>
+<text x="145.0" y="236.3" font-size="12" text-anchor="middle">производная, компилятор, VM</text>
+<rect x="285" y="150" width="250" height="110" rx="6" fill="#f3f6fb" stroke="#000" stroke-width="1.3"/>
+<text x="410.0" y="173.0" font-size="14" text-anchor="middle">Сцена — scene/</text>
+<text x="410.0" y="206.3" font-size="12" text-anchor="middle">графики, пересечения с осями,</text>
+<text x="410.0" y="221.3" font-size="12" text-anchor="middle">сетка и деления, вид</text>
+<text x="410.0" y="236.3" font-size="12" text-anchor="middle">(центр и масштаб), формат чисел</text>
+<rect x="550" y="150" width="250" height="110" rx="6" fill="#f3f6fb" stroke="#000" stroke-width="1.3"/>
+<text x="675.0" y="173.0" font-size="14" text-anchor="middle">Вывод — output/</text>
+<text x="675.0" y="206.3" font-size="12" text-anchor="middle">render.c + raster.c — холст</text>
+<text x="675.0" y="221.3" font-size="12" text-anchor="middle">(сглаживание, текст GDI)</text>
+<text x="675.0" y="236.3" font-size="12" text-anchor="middle">svg.c — SVG, png.c — PNG</text>
+<rect x="20" y="300" width="515" height="100" rx="6" fill="#f3f6fb" stroke="#000" stroke-width="1.3"/>
+<text x="277.5" y="323.0" font-size="14" text-anchor="middle">Численные методы — numeric/</text>
+<text x="277.5" y="358.8" font-size="12" text-anchor="middle">адаптивная выборка y(x), x(y) · разрывы и границы ООФ · marching squares</text>
+<text x="277.5" y="373.8" font-size="12" text-anchor="middle">корни: регула фальси + порядковая бисекция, касания, оценка погрешности</text>
+<rect x="550" y="300" width="250" height="100" rx="6" fill="#f3f6fb" stroke="#000" stroke-width="1.3"/>
+<text x="675.0" y="323.0" font-size="14" text-anchor="middle">Журнал — platform/log_win32.c</text>
+<text x="675.0" y="351.3" font-size="12" text-anchor="middle">grapher.log, UTF-8:</text>
+<text x="675.0" y="366.3" font-size="12" text-anchor="middle">время, уровень, категория</text>
+<text x="675.0" y="381.3" font-size="12" text-anchor="middle">(ввод, вычисление, отрисовка)</text>
+<rect x="20" y="440" width="515" height="90" rx="6" fill="#f3f6fb" stroke="#000" stroke-width="1.3"/>
+<text x="277.5" y="463.0" font-size="14" text-anchor="middle">Параллельность — platform/par_win32.c</text>
+<text x="277.5" y="493.8" font-size="12" text-anchor="middle">пул потоков Windows (TP_WORK),</text>
+<text x="277.5" y="508.8" font-size="12" text-anchor="middle">атомарная раздача задач</text>
+<rect x="550" y="440" width="250" height="90" rx="6" fill="#f3f6fb" stroke="#000" stroke-width="1.3"/>
+<text x="675.0" y="463.0" font-size="14" text-anchor="middle">Стандартная библиотека C</text>
+<text x="675.0" y="493.8" font-size="12" text-anchor="middle">math.h (double, long double),</text>
+<text x="675.0" y="508.8" font-size="12" text-anchor="middle">stdio, stdlib, string</text>
+<path d="M145.0 110.0 L145.0 150.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M410.0 110.0 L410.0 150.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M675.0 110.0 L675.0 150.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M270.0 205.0 L285.0 205.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M535.0 205.0 L550.0 205.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M410.0 260.0 L410.0 300.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M145.0 260.0 L145.0 300.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M675.0 110.0 L675.0 150.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M275.0 400.0 L275.0 440.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M675.0 260.0 L675.0 300.0" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#ar)"/>
+</svg>

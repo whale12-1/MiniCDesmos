@@ -1,0 +1,8 @@
+y = tan(x)
+y = 1/(x-1) + 1
+a = 2
+y = a·sqrt(x)
+y = sinx + 2
+x = y^2 - 3
+y = (x+1)(x-2
+xy = 1

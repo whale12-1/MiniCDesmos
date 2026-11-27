@@ -1,5 +1,7 @@
 #include "ui/ui.h"
 
+static void trace_update(void);
+
 /* ===================== вычисление и отрисовка ===================== */
 
 void compute_now(void)
@@ -13,8 +15,11 @@ void compute_now(void)
         A.vs_valid = 1;
     }
     v = vs_view(&A.vs, rc.right, rc.bottom);
+    A.scene.pi_ticks = A.pi_ticks;
+    A.scene.show_extrema = A.extrema;
     scene_compute(&A.scene, &v, 96.0 * A.s);
     A.dirty = 0;
+    if (A.trace) trace_update(); /* после сдвига или масштаба точка трассировки — на новом месте */
     log_calc_warnings();
     SetTimer(A.wnd, TIMER_LISTS, 120, NULL);
 }
@@ -61,6 +66,127 @@ void request_compute(void)
 }
 
 void request_redraw(void) { InvalidateRect(A.canvas, NULL, FALSE); }
+
+/* ===================== история вида ===================== *
+ * Перед каждым изменением вида текущий вид кладётся в стек «назад»; непрерывный
+ * жест (прокрутка колесом, перетаскивание) — одна запись: записи чаще 0,7 с сливаются. */
+
+void view_push(void)
+{
+    static DWORD last = 0;
+    DWORD now = GetTickCount();
+    int gesture = now - last < 700;
+    last = now;
+    if (!A.vs_valid || gesture) return;
+    if (A.hist_n == VIEW_HISTORY) {
+        memmove(A.hist, A.hist + 1, sizeof(ViewState) * (VIEW_HISTORY - 1));
+        A.hist_n--;
+    }
+    A.hist[A.hist_n++] = A.vs;
+    A.fwd_n = 0;
+}
+
+void view_back(void)
+{
+    if (A.hist_n == 0) return;
+    if (A.fwd_n < VIEW_HISTORY) A.fwd[A.fwd_n++] = A.vs;
+    A.vs = A.hist[--A.hist_n];
+    A.ro.hover = 0;
+    request_compute();
+}
+
+void view_forward(void)
+{
+    if (A.fwd_n == 0) return;
+    if (A.hist_n < VIEW_HISTORY) A.hist[A.hist_n++] = A.vs;
+    A.vs = A.fwd[--A.fwd_n];
+    A.ro.hover = 0;
+    request_compute();
+}
+
+/* ===================== трассировка выбранной кривой ===================== */
+
+static int trace_graph_ok(void)
+{
+    return A.selected >= 0 && A.selected < A.scene.ng &&
+           (A.scene.g[A.selected].src->kind == EL_FUNC_X || A.scene.g[A.selected].src->kind == EL_FUNC_Y);
+}
+
+/* точка трассировки: значение и производная в точке trace_t, подсказка у точки */
+static void trace_update(void)
+{
+    const Graph *g;
+    const ExprLine *L;
+    const View *v = &A.scene.view;
+    Evaluator *e, *ed;
+    double val, dv, px, py;
+    char a[64], b[64], c[64];
+    wchar_t wa[64], wb[64], wc[64], wt[300];
+    if (!A.trace || !trace_graph_ok() || !A.scene.computed) return;
+    g = &A.scene.g[A.selected];
+    L = g->src;
+    e = ev_new(L->f);
+    ed = ev_new(L->df);
+    if (!e) return;
+    val = ev_eval(e, A.trace_t, 0);
+    dv = ed ? ev_eval(ed, A.trace_t, 0) : NAN;
+    ev_free(e);
+    ev_free(ed);
+    px = L->kind == EL_FUNC_X ? A.trace_t : val;
+    py = L->kind == EL_FUNC_X ? val : A.trace_t;
+    fmt_sig(px, 12, a, 64);
+    fmt_sig(py, 12, b, 64);
+    fmt_sig(dv, 8, c, 64);
+    u2w(a, wa, 64);
+    u2w(b, wb, 64);
+    u2w(c, wc, 64);
+    u2w(L->text, wt, 300);
+    A.ro.hover = 1;
+    A.ro.trace = 1;
+    A.ro.hover_graph = g->ordinal;
+    A.ro.hover_sx = view_sx(v, px);
+    A.ro.hover_sy = isfinite(py) ? view_sy(v, py) : v->h / 2.0;
+    _snwprintf(A.ro.hover_text, 511, L"%ls\nx = %ls\ny = %ls\n%ls′ = %ls   ←/→ — шаг, T — выход", wt, wa, wb,
+               L->kind == EL_FUNC_X ? L"y" : L"x", wc);
+    A.ro.hover_text[511] = 0;
+    set_status(0, L"Трассировка: x = %ls, y = %ls", wa, wb);
+}
+
+void trace_toggle(void)
+{
+    if (!A.trace && !trace_graph_ok()) {
+        set_status(0, L"Трассировка: выберите в списке график вида y(x) или x(y)");
+        return;
+    }
+    A.trace = !A.trace;
+    A.ro.trace = A.trace;
+    A.ro.hover = 0;
+    if (A.trace) {
+        A.trace_t = A.scene.g[A.selected].src->kind == EL_FUNC_X ? A.vs.cx : A.vs.cy;
+        trace_update();
+        SetFocus(A.canvas);
+    }
+    request_redraw();
+}
+
+/* шаг трассировки на dpx пикселей; если точка ушла за край — сдвинуть вид */
+static void trace_step(double dpx)
+{
+    const View *v = &A.scene.view;
+    int fx = A.scene.g[A.selected].src->kind == EL_FUNC_X;
+    double u = fx ? A.vs.ux : A.vs.uy, lo = fx ? v->xmin : v->ymin, hi = fx ? v->xmax : v->ymax;
+    A.trace_t += dpx * u;
+    if (A.trace_t < lo + 20 * u || A.trace_t > hi - 20 * u) {
+        if (fx)
+            A.vs.cx += (A.trace_t < lo + 20 * u ? -1 : 1) * 0.25 * (hi - lo);
+        else
+            A.vs.cy += (A.trace_t < lo + 20 * u ? -1 : 1) * 0.25 * (hi - lo);
+        vs_clamp(&A.vs);
+        compute_now();
+    }
+    trace_update();
+    request_redraw();
+}
 
 /* ===================== холст: наведение ===================== */
 
@@ -112,6 +238,46 @@ void hover_update(int mx, int my)
                     gi = i;
                     ki = k;
                 }
+            }
+        }
+        /* экстремумы и пересечения графиков */
+        for (i = 0; i < A.scene.ng && gi < 0; i++) {
+            const Graph *g = &A.scene.g[i];
+            if (!g->style.visible) continue;
+            for (k = 0; k < g->nex; k++) {
+                double sx = view_sx(v, g->ex[k].x), sy = view_sy(v, g->ex[k].y), d2 = (sx - mx) * (sx - mx) + (sy - my) * (sy - my);
+                if (d2 < bm) {
+                    fmt_shortest(g->ex[k].x, a, 64);
+                    fmt_shortest(g->ex[k].y, b, 64);
+                    u2w(a, wa, 64);
+                    u2w(b, wb, 64);
+                    u2w(g->src->text, wt, 300);
+                    A.ro.hover = 2;
+                    A.ro.hover_graph = g->ordinal;
+                    A.ro.hover_sx = sx;
+                    A.ro.hover_sy = sy;
+                    _snwprintf(A.ro.hover_text, 511, L"%ls\n%ls\nx = %ls\ny = %ls", wt,
+                               g->ex[k].kind == EX_MAX ? L"Максимум" : L"Минимум", wa, wb);
+                    A.ro.hover_text[511] = 0;
+                    return;
+                }
+            }
+        }
+        for (k = 0; k < A.scene.ncr && gi < 0; k++) {
+            const Crossing *c = &A.scene.cr[k];
+            double sx = view_sx(v, c->x), sy = view_sy(v, c->y), d2 = (sx - mx) * (sx - mx) + (sy - my) * (sy - my);
+            if (d2 < bm) {
+                fmt_shortest(c->x, a, 64);
+                fmt_shortest(c->y, b, 64);
+                u2w(a, wa, 64);
+                u2w(b, wb, 64);
+                A.ro.hover = 2;
+                A.ro.hover_graph = c->a;
+                A.ro.hover_sx = sx;
+                A.ro.hover_sy = sy;
+                _snwprintf(A.ro.hover_text, 511, L"Пересечение графиков %d и %d\nx = %ls\ny = %ls", c->a + 1, c->b + 1, wa, wb);
+                A.ro.hover_text[511] = 0;
+                return;
             }
         }
         if (gi >= 0) {
@@ -225,13 +391,15 @@ static void canvas_paint(HWND h)
             A.ro.scale = A.s;
             A.ro.selected = A.selected;
             A.ro.show_isects = A.show_pts;
+            A.ro.curve_labels = A.curve_labels;
+            A.ro.th = T.canvas;
             if (render_scene(&A.cv, A.mdc, &A.scene, &A.ro) != 0) {
                 if (!A.render_failed) log_msg(LOG_ERROR, LC_RENDER, "Ошибка отрисовки сцены");
                 A.render_failed = 1;
             }
             BitBlt(dc, 0, 0, rc.right, rc.bottom, A.mdc, 0, 0, SRCCOPY);
         } else {
-            FillRect(dc, &rc, (HBRUSH)GetStockObject(WHITE_BRUSH));
+            FillRect(dc, &rc, T.br_window);
             if (!A.render_failed) {
                 A.render_failed = 1;
                 SetBkMode(dc, TRANSPARENT);
@@ -309,12 +477,14 @@ LRESULT CALLBACK canvas_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         pt.x = GET_X_LPARAM(lp);
         pt.y = GET_Y_LPARAM(lp);
         ScreenToClient(h, &pt);
+        view_push();
         zoom_at(pt.x, pt.y, (mk & MK_SHIFT) ? 1.0 : f, (mk & MK_CONTROL) ? 1.0 : f);
         return 0;
     }
     case WM_LBUTTONDOWN:
         SetFocus(h);
         SetCapture(h);
+        view_push();
         A.panning = 1;
         A.last.x = GET_X_LPARAM(lp);
         A.last.y = GET_Y_LPARAM(lp);
@@ -329,6 +499,7 @@ LRESULT CALLBACK canvas_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_LBUTTONDBLCLK: {
         double f = (wp & MK_SHIFT) ? 0.5 : 2.0;
+        view_push();
         zoom_at(GET_X_LPARAM(lp), GET_Y_LPARAM(lp), f, f);
         return 0;
     }
@@ -350,6 +521,7 @@ LRESULT CALLBACK canvas_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
                 const View *v = &A.scene.view;
                 int w, hh;
                 canvas_size(&w, &hh);
+                view_push();
                 vs_fit(&A.vs, w, hh, view_wx(v, A.rstart.x), view_wy(v, A.rstart.y), view_wx(v, x), view_wy(v, y));
                 request_compute();
             } else {
@@ -390,7 +562,7 @@ LRESULT CALLBACK canvas_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
             A.ro.zr_x1 = x;
             A.ro.zr_y1 = y;
             request_redraw();
-        } else {
+        } else if (!A.trace) {
             hover_update(x, y);
             request_redraw();
         }
@@ -398,16 +570,33 @@ LRESULT CALLBACK canvas_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     }
     case WM_MOUSELEAVE:
         A.tracking = 0;
-        if (A.ro.hover) {
+        if (A.ro.hover && !A.trace) {
             A.ro.hover = 0;
             request_redraw();
         }
         return 0;
     case WM_GETDLGCODE: return DLGC_WANTARROWS | DLGC_WANTCHARS;
+    case WM_SETFOCUS:
+        A.ro.focus_ring = (GetAsyncKeyState(VK_TAB) & 0x8000) != 0; /* рамка — только при переходе клавишей Tab */
+        request_redraw();
+        return 0;
+    case WM_KILLFOCUS:
+        A.ro.focus_ring = 0;
+        request_redraw();
+        return 0;
     case WM_KEYDOWN: {
         int w, hh;
         double step = (GetKeyState(VK_SHIFT) & 0x8000) ? 5 : 60;
         canvas_size(&w, &hh);
+        if (A.trace && (wp == VK_LEFT || wp == VK_RIGHT)) {
+            trace_step((wp == VK_RIGHT ? 1 : -1) * ((GetKeyState(VK_SHIFT) & 0x8000) ? 10.0 : 1.0));
+            return 0;
+        }
+        if (wp == 'T' || (wp == VK_ESCAPE && A.trace)) {
+            trace_toggle();
+            return 0;
+        }
+        if (wp != VK_SHIFT && wp != VK_CONTROL && wp != VK_MENU) view_push();
         switch (wp) {
         case VK_LEFT: vs_pan(&A.vs, step, 0); request_compute(); return 0;
         case VK_RIGHT: vs_pan(&A.vs, -step, 0); request_compute(); return 0;

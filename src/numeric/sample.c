@@ -78,8 +78,19 @@ static void seg(SCtx *c, double ta, double va, double tb, double vb, int depth, 
         s_map(c, tb, vb, &bx, &by);
         sa = c->sw ? ax : ay;
         sb = c->sw ? bx : by;
-        /* весь отрезок за краем экрана с одной стороны — уточнять незачем */
+        /* весь отрезок за краем экрана с одной стороны — уточнять незачем; крутой
+         * участок там не соединяется (скачок floor за краем не даёт вертикали) */
         if ((sa < -OFF_MARGIN && sb < -OFF_MARGIN) || (sa > c->lim + OFF_MARGIN && sb > c->lim + OFF_MARGIN)) {
+            if (fabs(sb - sa) > TALL_PX) {
+                PolySet *ps = c->out;
+                /* невидимый участок сворачивается в одну точку, а не в цепочку одноточечных ломаных */
+                if (ps->open && ps->ns > 0 && ps_len(ps, ps->ns - 1) == 1) {
+                    ps->pts[ps->n - 1].x = bx;
+                    ps->pts[ps->n - 1].y = by;
+                    return;
+                }
+                ps_break(ps);
+            }
             ps_add(c->out, bx, by);
             return;
         }

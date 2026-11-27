@@ -18,11 +18,15 @@ struct Evaluator {
     long double *rl; /* регистры режима повышенной точности (создаются по требованию) */
 };
 
+static int g_simd_level;
+static void simd_init(void);
+
 Evaluator *ev_new(const Program *p)
 {
     Evaluator *e;
     int i, k;
     if (!p) return NULL;
+    if (__atomic_load_n(&g_simd_level, __ATOMIC_ACQUIRE) < 0) simd_init();
     e = (Evaluator *)calloc(1, sizeof *e);
     if (!e) return NULL;
     e->p = p;
@@ -73,6 +77,78 @@ double ev_eval(Evaluator *e, double s0, double s1)
     return r[e->p->result];
 }
 
+/* ---- векторные ядра на ассемблере (vm_x64.S) ----
+ * Для операций, которые IEEE 754 округляет правильно (+ − × ÷ √) и для точных
+ * побитовых (смена знака, модуль), пакет обрабатывается инструкциями AVX или SSE2;
+ * результат бит-в-бит равен скалярному. Остальные операции — циклом на C. */
+typedef void (*SimdBin)(double *d, const double *a, const double *b, int n);
+typedef void (*SimdUn)(double *d, const double *a, int n);
+
+#if defined(__x86_64__) && defined(__GNUC__)
+#define HAVE_SIMD_ASM 1
+int simd_cpu_has_avx(void);
+void simd_add_avx(double *, const double *, const double *, int);
+void simd_sub_avx(double *, const double *, const double *, int);
+void simd_mul_avx(double *, const double *, const double *, int);
+void simd_div_avx(double *, const double *, const double *, int);
+void simd_add_sse(double *, const double *, const double *, int);
+void simd_sub_sse(double *, const double *, const double *, int);
+void simd_mul_sse(double *, const double *, const double *, int);
+void simd_div_sse(double *, const double *, const double *, int);
+void simd_sqr_avx(double *, const double *, int);
+void simd_sqrt_avx(double *, const double *, int);
+void simd_neg_avx(double *, const double *, int);
+void simd_abs_avx(double *, const double *, int);
+void simd_recip_avx(double *, const double *, int);
+void simd_sqr_sse(double *, const double *, int);
+void simd_sqrt_sse(double *, const double *, int);
+#endif
+
+static SimdBin g_simd_bin[OP_COUNT];
+static SimdUn g_simd_un[OP_COUNT];
+static int g_simd_level = -1; /* -1 — не определён, 0 — нет, 1 — SSE2, 2 — AVX */
+
+static void simd_init(void)
+{
+    int lv = 0;
+#ifdef HAVE_SIMD_ASM
+    const char *off = getenv("GRAPHER_NO_SIMD"); /* для сравнения скорости и проверки бит-в-бит */
+    if (!(off && off[0] && off[0] != '0')) {
+        lv = simd_cpu_has_avx() ? 2 : 1;
+        if (lv == 2) {
+            g_simd_bin[OP_ADD] = simd_add_avx;
+            g_simd_bin[OP_SUB] = simd_sub_avx;
+            g_simd_bin[OP_MUL] = simd_mul_avx;
+            g_simd_bin[OP_DIV] = simd_div_avx;
+            g_simd_un[OP_SQR] = simd_sqr_avx;
+            g_simd_un[OP_SQRT] = simd_sqrt_avx;
+            g_simd_un[OP_NEG] = simd_neg_avx;
+            g_simd_un[OP_ABS] = simd_abs_avx;
+            g_simd_un[OP_RECIP] = simd_recip_avx;
+        } else {
+            g_simd_bin[OP_ADD] = simd_add_sse;
+            g_simd_bin[OP_SUB] = simd_sub_sse;
+            g_simd_bin[OP_MUL] = simd_mul_sse;
+            g_simd_bin[OP_DIV] = simd_div_sse;
+            g_simd_un[OP_SQR] = simd_sqr_sse;
+            g_simd_un[OP_SQRT] = simd_sqrt_sse;
+        }
+    }
+#endif
+    /* таблицы заполнены до публикации уровня: другие потоки читают их только после */
+    __atomic_store_n(&g_simd_level, lv, __ATOMIC_RELEASE);
+}
+
+const char *ev_simd_name(void)
+{
+    int lv = __atomic_load_n(&g_simd_level, __ATOMIC_ACQUIRE);
+    if (lv < 0) {
+        simd_init();
+        lv = g_simd_level;
+    }
+    return lv == 2 ? "AVX" : (lv == 1 ? "SSE2" : "нет");
+}
+
 static void run_block(const Program *p, double *rb, int m)
 {
     const Ins *c = p->code, *end = c + p->ncode;
@@ -81,6 +157,14 @@ static void run_block(const Program *p, double *rb, int m)
         const double *pa = rb + (size_t)c->a * EV_BLK;
         const double *pb = rb + (size_t)c->b * EV_BLK;
         int i;
+        if (g_simd_un[c->op]) {
+            g_simd_un[c->op](d, pa, m);
+            continue;
+        }
+        if (g_simd_bin[c->op]) {
+            g_simd_bin[c->op](d, pa, pb, m);
+            continue;
+        }
         switch (c->op) {
 #define X(n, s, ex, l)                  \
     case OP_##n:                        \

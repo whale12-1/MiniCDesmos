@@ -32,6 +32,20 @@ typedef struct Isect {
     int kind;      /* RootKind */
 } Isect;
 
+enum { EX_MIN = 0, EX_MAX = 1 };
+
+/* экстремум явной функции (корень f′ со сменой знака) */
+typedef struct Extremum {
+    double x, y;
+    int kind; /* EX_MIN / EX_MAX */
+} Extremum;
+
+/* пересечение двух графиков */
+typedef struct Crossing {
+    double x, y;
+    int a, b; /* номера графиков (ordinal) */
+} Crossing;
+
 typedef struct Graph {
     const ExprLine *src; /* строка документа (принадлежит Scene.doc) */
     int ordinal;         /* номер графика по порядку (с 0) */
@@ -43,6 +57,8 @@ typedef struct Graph {
     SampleStats st;
     double ms;      /* время расчёта, мс */
     int calc_error; /* 1 — ошибка вычисления (память) */
+    Extremum *ex;   /* экстремумы в видимой области (если Scene.show_extrema) */
+    int nex;
     char warn[320]; /* предупреждения вычисления (UTF-8) */
 } Graph;
 
@@ -51,6 +67,7 @@ typedef struct Ticks {
     double minor; /* шаг вспомогательных */
     double k0;    /* первое деление = k0 * step */
     int count;    /* число основных делений в области */
+    int pnum, pden; /* деления кратны π: step = π·pnum/pden; 0 — обычные */
 } Ticks;
 
 typedef struct Scene {
@@ -61,16 +78,24 @@ typedef struct Scene {
     Ticks tx, ty;
     double ms_total;
     int computed;
+    /* параметры расчёта (задаёт интерфейс) */
+    int pi_ticks;     /* деления по x кратны π */
+    int show_extrema; /* искать экстремумы и пересечения графиков */
+    Crossing *cr;     /* пересечения графиков друг с другом */
+    int ncr, crcap;
 } Scene;
 
 void scene_init(Scene *s);
 void scene_free(Scene *s);
-/* Забирает документ во владение, создаёт графики для строк-функций/уравнений. */
-void scene_set_doc(Scene *s, ExprDoc *doc);
+/* Забирает документ во владение, создаёт графики для строк-функций/уравнений.
+ * Возвращает 0 или -1 (нехватка памяти: документ принят, графиков нет). */
+int scene_set_doc(Scene *s, ExprDoc *doc);
 /* Строит кривые, пересечения и сетку для области v (параллельно по графикам). */
 int scene_compute(Scene *s, const View *v, double tick_px);
 /* Деления сетки для области: tick_px — желаемое расстояние между основными. */
 void ticks_make(double lo, double hi, double pixels, double tick_px, Ticks *t);
+/* То же, но шаг кратен π (π/12, π/6, π/4, π/3, π/2, π, 2π, 5π, …) — для тригонометрии. */
+void ticks_make_pi(double lo, double hi, double pixels, double tick_px, Ticks *t);
 
 /* ---- состояние вида (центр и масштаб) ---- */
 typedef struct ViewState {
@@ -91,6 +116,7 @@ void vs_fit(ViewState *vs, int w, int h, double x0, double y0, double x1, double
 void fmt_shortest(double v, char *buf, int cap);                /* кратчайшая запись, читаемая обратно без потерь */
 void fmt_sig(double v, int sig, char *buf, int cap);            /* sig значащих цифр */
 void fmt_tick(double v, const Ticks *t, double lo, double hi, char *buf, int cap); /* подпись деления */
+void fmt_tick_pi(long long k, const Ticks *t, char *buf, int cap); /* k-е деление, кратное π (Ticks.pnum > 0) */
 
 uint32_t palette_color(int i);
 

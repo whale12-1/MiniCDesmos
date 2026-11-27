@@ -8,6 +8,29 @@
 #define E_D 2.718281828459045235360287471352662498
 #define TAU_D 6.283185307179586476925286766559005768
 
+/* ---- libm.c: функции с одним округлением (тригонометрия — с редукцией Пейна—Ханека) ---- */
+double fn_sin(double x);
+double fn_cos(double x);
+double fn_tan(double x);
+double fn_cot(double x);
+double fn_sec(double x);
+double fn_csc(double x);
+double fn_exp(double x);
+double fn_pow(double x, double y);
+double fn_logb(double b, double x);
+double fn_acosh(double x);
+double fn_round(double x);
+double fn_gamma(double x);
+double fn_fact(double x);
+double fn_sinc(double x);
+double fn_root(double x, double n);
+long double ld_root(long double x, long double n);
+long double ld_trig(long double x, int which); /* 0 sin, 1 cos, 2 tan, 3 cot */
+
+/* ---- mathtab.c (tools/gen_tables.py) ---- */
+extern const unsigned long long g_two_over_pi[20];
+extern const double g_fact[171];
+
 /* ======================================================================
  *  Реализация операций (единая для свёртки констант, скалярной и
  *  пакетной VM — гарантирует бит-идентичные результаты)
@@ -80,6 +103,22 @@ static inline long double ld_rpow(long double a, long double ehi, long double el
     long double r = powl(fabsl(a), ehi + elo);
     return (odd && a < 0) ? -r : r;
 }
+/* x^(p/q) с чётным q: при x < 0 вне области определения */
+static inline double fn_rpow_pos(double a, double ehi, double elo) { return a < 0 ? NAN : fn_rpow(a, ehi, elo, 0); }
+static inline long double ld_rpow_pos(long double a, long double ehi, long double elo)
+{
+    return a < 0 ? NAN : ld_rpow(a, ehi, elo, 0);
+}
+static inline long double ld_acosh(long double x)
+{
+    long double t = x - 1.0L;
+    return x < 2 ? log1pl(t + sqrtl(2 * t + t * t)) : acoshl(x);
+}
+static inline long double ld_fact(long double x)
+{
+    return (x == floorl(x) && x >= 0 && x <= 170) ? (long double)g_fact[(int)x] : tgammal(x + 1.0L);
+}
+static inline long double ld_sinc(long double x) { return x == 0 ? 1.0L : ld_trig(x, 0) / x; }
 
 /* Таблица операций: X(опкод, имя для дампа, выражение в double, выражение в long double).
  * Операнды — x, y, z. Новая встроенная функция добавляется одной строкой здесь
@@ -91,16 +130,16 @@ static inline long double ld_rpow(long double a, long double ehi, long double el
     X(RECIP, "recip", 1.0 / (x), 1.0L / (x))                \
     X(SQRT, "sqrt", sqrt(x), sqrtl(x))                      \
     X(CBRT, "cbrt", cbrt(x), cbrtl(x))                      \
-    X(EXP, "exp", exp(x), expl(x))                          \
+    X(EXP, "exp", fn_exp(x), expl(x)) \
     X(LN, "ln", log(x), logl(x))                            \
     X(LG, "lg", log10(x), log10l(x))                        \
     X(LOG2, "log2", log2(x), log2l(x))                      \
-    X(SIN, "sin", sin(x), sinl(x))                          \
-    X(COS, "cos", cos(x), cosl(x))                          \
-    X(TAN, "tan", tan(x), tanl(x))                          \
-    X(COT, "cot", 1.0 / tan(x), 1.0L / tanl(x))             \
-    X(SEC, "sec", 1.0 / cos(x), 1.0L / cosl(x))             \
-    X(CSC, "csc", 1.0 / sin(x), 1.0L / sinl(x))             \
+    X(SIN, "sin", fn_sin(x), ld_trig(x, 0)) \
+    X(COS, "cos", fn_cos(x), ld_trig(x, 1)) \
+    X(TAN, "tan", fn_tan(x), ld_trig(x, 2)) \
+    X(COT, "cot", fn_cot(x), ld_trig(x, 3)) \
+    X(SEC, "sec", fn_sec(x), 1.0L / ld_trig(x, 1)) \
+    X(CSC, "csc", fn_csc(x), 1.0L / ld_trig(x, 0)) \
     X(ASIN, "asin", asin(x), asinl(x))                      \
     X(ACOS, "acos", acos(x), acosl(x))                      \
     X(ATAN, "atan", atan(x), atanl(x))                      \
@@ -110,33 +149,37 @@ static inline long double ld_rpow(long double a, long double ehi, long double el
     X(TANH, "tanh", tanh(x), tanhl(x))                      \
     X(COTH, "coth", 1.0 / tanh(x), 1.0L / tanhl(x))         \
     X(ASINH, "asinh", asinh(x), asinhl(x))                  \
-    X(ACOSH, "acosh", acosh(x), acoshl(x))                  \
+    X(ACOSH, "acosh", fn_acosh(x), ld_acosh(x)) \
     X(ATANH, "atanh", atanh(x), atanhl(x))                  \
     X(FLOOR, "floor", floor(x), floorl(x))                  \
     X(CEIL, "ceil", ceil(x), ceill(x))                      \
-    X(ROUND, "round", round(x), roundl(x))                  \
+    X(ROUND, "round", fn_round(x), roundl(x)) \
     X(TRUNC, "trunc", trunc(x), truncl(x))                  \
     X(SIGN, "sign", fn_sign(x), ld_sign(x))                 \
-    X(GAMMA, "gamma", tgamma(x), tgammal(x))                \
-    X(FACT, "fact", tgamma((x) + 1.0), tgammal((x) + 1.0L))
+    X(GAMMA, "gamma", fn_gamma(x), tgammal(x)) \
+    X(FACT, "fact", fn_fact(x), ld_fact(x)) \
+    X(ERF, "erf", erf(x), erfl(x)) \
+    X(SINC, "sinc", fn_sinc(x), ld_sinc(x))
 
 #define BINARY_OPS(X)                                       \
     X(ADD, "add", (x) + (y), (x) + (y))                     \
     X(SUB, "sub", (x) - (y), (x) - (y))                     \
     X(MUL, "mul", (x) * (y), (x) * (y))                     \
     X(DIV, "div", (x) / (y), (x) / (y))                     \
-    X(POW, "pow", pow(x, y), powl(x, y))                    \
+    X(POW, "pow", fn_pow(x, y), powl(x, y)) \
     X(ATAN2, "atan2", atan2(x, y), atan2l(x, y))            \
     X(MIN, "min", fn_min(x, y), ld_min(x, y))               \
     X(MAX, "max", fn_max(x, y), ld_max(x, y))               \
     X(MOD, "mod", fn_mod(x, y), ld_mod(x, y))               \
     X(HYPOT, "hypot", hypot(x, y), hypotl(x, y))            \
-    X(LOGB, "logb", log(y) / log(x), logl(y) / logl(x))
+    X(LOGB, "logb", fn_logb(x, y), logl(y) / logl(x)) \
+    X(ROOT, "root", fn_root(x, y), ld_root(x, y))
 
 /* трёхоперандные: x — основание, y и z — старшая и младшая части показателя */
 #define TERNARY_OPS(X)                                                  \
     X(RPOWO, "rpow_odd", fn_rpow(x, y, z, 1), ld_rpow(x, y, z, 1))      \
-    X(RPOWE, "rpow_even", fn_rpow(x, y, z, 0), ld_rpow(x, y, z, 0))
+    X(RPOWE, "rpow_even", fn_rpow(x, y, z, 0), ld_rpow(x, y, z, 0)) \
+    X(RPOWP, "rpow_pos", fn_rpow_pos(x, y, z), ld_rpow_pos(x, y, z))
 
 enum {
 #define X(n, s, e, l) OP_##n,

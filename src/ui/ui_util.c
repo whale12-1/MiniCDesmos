@@ -58,7 +58,10 @@ void set_status(int part, const wchar_t *fmt, ...)
     _vsnwprintf(buf, 511, fmt, ap);
     va_end(ap);
     buf[511] = 0;
-    SendMessageW(A.status, SB_SETTEXTW, (WPARAM)part, (LPARAM)buf);
+    if (part < 0 || part > 3) return;
+    wcsncpy(A.status_txt[part], buf, 255);
+    A.status_txt[part][255] = 0;
+    if (A.status) InvalidateRect(A.status, NULL, FALSE);
 }
 
 const wchar_t *axis_name(int axis) { return axis == AXIS_OX ? L"Ox" : (axis == AXIS_OY ? L"Oy" : L"Ox, Oy"); }

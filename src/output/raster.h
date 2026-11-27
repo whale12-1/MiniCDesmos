@@ -35,6 +35,12 @@ void cv_line(Canvas *c, double x0, double y0, double x1, double y1, double width
 void cv_disc(Canvas *c, double cx, double cy, double r, uint32_t rgb, double alpha);
 void cv_ring(Canvas *c, double cx, double cy, double r, double width, uint32_t rgb, double alpha);
 void cv_frame(Canvas *c, int x0, int y0, int x1, int y1, uint32_t rgb, double alpha); /* рамка 1px */
+/* скруглённый прямоугольник (заливка / контур толщины width) со сглаживанием по SDF */
+void cv_round_rect(Canvas *c, double x0, double y0, double x1, double y1, double r, uint32_t rgb, double alpha);
+void cv_round_frame(Canvas *c, double x0, double y0, double x1, double y1, double r, double width, uint32_t rgb,
+                    double alpha);
+/* мягкая тень вокруг скруглённого прямоугольника (ширина размытия blur) */
+void cv_shadow(Canvas *c, double x0, double y0, double x1, double y1, double r, double blur, uint32_t rgb, double alpha);
 
 #ifdef __cplusplus
 }

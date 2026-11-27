@@ -13,12 +13,30 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep)
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+static int register_class(const wchar_t *name, WNDPROC proc, HCURSOR cur, UINT style)
+{
+    WNDCLASSEXW wc;
+    memset(&wc, 0, sizeof wc);
+    wc.cbSize = sizeof wc;
+    wc.style = style;
+    wc.lpfnWndProc = proc;
+    wc.hInstance = A.hi;
+    wc.hCursor = cur;
+    wc.lpszClassName = name;
+    if (!RegisterClassExW(&wc)) {
+        log_msg(LOG_ERROR, LC_SYS, "RegisterClassEx: код %lu", GetLastError());
+        return 0;
+    }
+    return 1;
+}
+
 int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR cmd, int show)
 {
     WNDCLASSEXW wc;
     INITCOMMONCONTROLSEX icc;
     MSG m;
-    ACCEL acc[6];
+    ACCEL acc[12];
+    int na = 0;
     (void)prev;
     (void)cmd;
 
@@ -27,9 +45,21 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR cmd, int show)
     A.hi = hi;
     A.selected = -1;
     A.show_pts = 1;
-    log_open(NULL);
-    log_msg(LOG_INFO, LC_SYS, "Запуск программы (потоков: %d)", par_threads());
+    A.curve_labels = 1;
+    A.extrema = 1;
+    A.autoplot = 1;
+    A.panel_w = 440;
+    ini_init(); /* каталог данных: рядом с exe (переносной режим) или %APPDATA%\Grapher */
+    {
+        wchar_t lp[MAX_PATH + 16];
+        swprintf(lp, MAX_PATH + 16, L"%lsgrapher.log", A.datadir);
+        log_open(A.datadir[0] ? lp : NULL);
+    }
+    log_msg(LOG_INFO, LC_SYS, "Запуск программы (потоков: %d, векторные ядра: %s)", par_threads(), ev_simd_name());
     parse_cli();
+    if (!C.no_ini) load_settings(); /* до создания окна: тема, ширина панели, параметры */
+    if (C.theme) A.theme_mode = C.theme;
+    if (C.pi) A.pi_ticks = 1;
 
     icc.dwSize = sizeof icc;
     icc.dwICC = ICC_LISTVIEW_CLASSES | ICC_BAR_CLASSES | ICC_STANDARD_CLASSES;
@@ -44,24 +74,16 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR cmd, int show)
     if (!wc.hIcon) wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
     wc.hIconSm = wc.hIcon;
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+    wc.hbrBackground = NULL;
     wc.lpszClassName = L"GrapherMain";
     if (!RegisterClassExW(&wc)) {
         log_msg(LOG_ERROR, LC_SYS, "RegisterClassEx: код %lu", GetLastError());
         return 1;
     }
-    wc.style = CS_DBLCLKS;
-    wc.lpfnWndProc = canvas_proc;
-    wc.hIcon = NULL;
-    wc.hIconSm = NULL;
-    wc.hCursor = LoadCursor(NULL, IDC_CROSS);
-    wc.hbrBackground = NULL;
-    wc.lpszClassName = L"GrapherCanvas";
-    if (!RegisterClassExW(&wc)) {
-        log_msg(LOG_ERROR, LC_SYS, "RegisterClassEx (холст): код %lu", GetLastError());
+    if (!register_class(L"GrapherCanvas", canvas_proc, LoadCursor(NULL, IDC_CROSS), CS_DBLCLKS) ||
+        !register_class(L"GrapherGutter", gutter_proc, LoadCursor(NULL, IDC_HAND), 0) ||
+        !register_class(L"GrapherStatus", status_proc, LoadCursor(NULL, IDC_ARROW), 0))
         return 1;
-    }
-    ini_init();
 
     A.wnd = CreateWindowExW(0, L"GrapherMain", APP_TITLE, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
                             1360, 860, NULL, NULL, hi, NULL);
@@ -72,7 +94,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR cmd, int show)
     {
         /* размер окна с учётом DPI */
         RECT r;
-        int w = S(C.w > 0 ? C.w : 1360), hgt = S(C.h > 0 ? C.h : 860);
+        int w = S(C.w > 0 ? C.w : 1400), hgt = S(C.h > 0 ? C.h : 880);
         HMONITOR mon = MonitorFromWindow(A.wnd, MONITOR_DEFAULTTONEAREST);
         MONITORINFO mi;
         mi.cbSize = sizeof mi;
@@ -84,14 +106,16 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR cmd, int show)
             SetWindowPos(A.wnd, NULL, r.left, r.top, w, hgt, SWP_NOZORDER);
         }
     }
-    SetWindowTextW(A.edit, L"# Пример: по одной функции или уравнению в строке\r\n"
-                           L"y = sin(x)\r\n"
-                           L"y = x^2/4 - 2\r\n"
-                           L"f(x) = 3exp(-x^2/4)·cos(3x)\r\n"
-                           L"x^2 + y^2 = 16");
-    if (!C.no_ini) load_settings();
+    editor_set_text(A.loaded_text ? A.loaded_text
+                                  : L"# Пример: по одной функции или уравнению в строке\r\n"
+                                    L"y = sin(x)\r\n"
+                                    L"y = x^2/4 - 2\r\n"
+                                    L"f(x) = 3exp(-x^2/4)·cos(3x)\r\n"
+                                    L"x^2 + y^2 = 16");
+    free(A.loaded_text);
+    A.loaded_text = NULL;
     if (C.input) load_input_file(C.input);
-    SendMessageW(A.chk_pts, BM_SETCHECK, A.show_pts ? BST_CHECKED : BST_UNCHECKED, 0);
+    rebuild_recent_menu();
     ShowWindow(A.wnd, show);
     UpdateWindow(A.wnd);
     if (C.has_view) {
@@ -107,25 +131,21 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR cmd, int show)
         run_cli_actions();
     }
 
-    acc[0].fVirt = FVIRTKEY;
-    acc[0].key = VK_F5;
-    acc[0].cmd = IDM_PLOT;
-    acc[1].fVirt = FVIRTKEY | FCONTROL;
-    acc[1].key = 'S';
-    acc[1].cmd = IDM_SAVE_ALL;
-    acc[2].fVirt = FVIRTKEY | FCONTROL | FSHIFT;
-    acc[2].key = 'S';
-    acc[2].cmd = IDM_SAVE_ONE;
-    acc[3].fVirt = FVIRTKEY | FCONTROL;
-    acc[3].key = '0';
-    acc[3].cmd = IDM_RESET;
-    acc[4].fVirt = FVIRTKEY;
-    acc[4].key = VK_F1;
-    acc[4].cmd = IDM_HELP;
-    acc[5].fVirt = FVIRTKEY | FCONTROL;
-    acc[5].key = VK_NUMPAD0;
-    acc[5].cmd = IDM_RESET;
-    A.accel = CreateAcceleratorTableW(acc, 6);
+#define ACC(f, k, c) (acc[na].fVirt = (BYTE)(FVIRTKEY | (f)), acc[na].key = (WORD)(k), acc[na].cmd = (WORD)(c), na++)
+    ACC(0, VK_F5, IDM_PLOT);
+    ACC(FCONTROL, 'S', IDM_SAVE_ALL);
+    ACC(FCONTROL | FSHIFT, 'S', IDM_SAVE_ONE);
+    ACC(FCONTROL, '0', IDM_RESET);
+    ACC(FCONTROL, VK_NUMPAD0, IDM_RESET);
+    ACC(0, VK_F1, IDM_HELP);
+    ACC(FCONTROL, 'O', IDM_OPEN);
+    ACC(FCONTROL | FSHIFT, 'O', IDM_SAVE_TXT);
+    ACC(FCONTROL, 'E', IDM_EXPORT_PNG);
+    ACC(FCONTROL | FSHIFT, 'C', IDM_COPY_IMG);
+    ACC(FALT, VK_LEFT, IDM_VIEW_BACK);
+    ACC(FALT, VK_RIGHT, IDM_VIEW_FWD);
+#undef ACC
+    A.accel = CreateAcceleratorTableW(acc, na);
 
     while (GetMessageW(&m, NULL, 0, 0) > 0) {
         if (A.accel && TranslateAcceleratorW(A.wnd, A.accel, &m)) continue;

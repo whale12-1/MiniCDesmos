@@ -12,14 +12,11 @@
  * стартуют с точностью x87 в 53 бита, а главный поток MinGW — в 64 бита: без этого
  * long double (ev_eval_ld, финальный выбор корня) на рабочих потоках считался бы
  * как double и результат зависел бы от того, какой поток взял задачу. */
-#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__))
-static unsigned short fpu_get(void)
-{
-    unsigned short cw;
-    __asm__ volatile("fnstcw %0" : "=m"(cw));
-    return cw;
-}
-static void fpu_set(unsigned short cw) { __asm__ volatile("fldcw %0" : : "m"(cw)); }
+#if defined(__x86_64__)
+unsigned short fpu_get_cw(void);     /* platform/fpu_x64.S */
+void fpu_set_cw(unsigned short cw);
+#define fpu_get fpu_get_cw
+#define fpu_set fpu_set_cw
 #else
 static unsigned short fpu_get(void) { return 0; }
 static void fpu_set(unsigned short cw) { (void)cw; }

@@ -1,0 +1,34 @@
+# Сборка, тесты и бенчмарк на Windows (MSYS2 UCRT64: GCC + GNU Make + binutils).
+# Артефакт — build/grapher.exe. check-examples сравнивает SVG примеров с эталонами;
+# эталоны зависят от libm сборки, поэтому расхождение не валит сборку, а видно в логе.
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc make
+      - name: Сборка
+        run: make -j4 all build/test_core.exe build/bench.exe
+      - name: Модульные тесты
+        run: build/test_core.exe
+      - name: Скорость
+        run: build/bench.exe
+      - name: Примеры против эталонов
+        run: make check-examples
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grapher
+          path: build/grapher.exe

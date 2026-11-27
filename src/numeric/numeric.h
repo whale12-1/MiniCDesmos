@@ -91,6 +91,10 @@ void rs_free(RootSet *rs);
 int find_roots(const Program *f, const Program *df, int var, double other, double a, double b, int nsamp,
                int maxroots, RootSet *out);
 
+/* Пересечения двух функций одной переменной (слот 0): корни f − g на [a, b],
+ * уточнённые до соседних double; разрывы разности отбрасываются. */
+int find_crossings(const Program *f, const Program *g, double a, double b, int nsamp, int maxroots, RootSet *out);
+
 /* Уточнение корня на отрезке со сменой знака (f(a)·f(b) < 0) до соседних
  * double: регула фальси (Иллинойс) + бисекция в порядковом пространстве.
  * Возвращает 1 — корень, 0 — разрыв (полюс/скачок). */

@@ -35,6 +35,7 @@ typedef struct Emit {
     int hcap;
     int varmap[2];
     int failed;
+    int depth; /* текущая глубина рекурсии emit_node */
 } Emit;
 
 static uint64_t dbits(double x)
@@ -177,7 +178,9 @@ static int ev_bin(Emit *e, int op, int a, int b)
 {
     Val v;
     if (a < 0 || b < 0) return -1;
-    if (is_cv(e, a) && is_cv(e, b)) return ev_const(e, op_bin(op, e->v[a].c, e->v[b].c));
+    /* Сначала точные замены, потом свёртка: e^2 сворачивается через exp, как e^x
+     * во время работы, а (−0)^0.5 — через sqrt (−0), а не pow (+0). Иначе свёрнутая
+     * константа отличалась бы от того же выражения с переменной. */
     switch (op) { /* только точные преобразования */
     case OP_ADD:
         if (is_cval(e, b, -0.0)) return a;
@@ -203,6 +206,7 @@ static int ev_bin(Emit *e, int op, int a, int b)
         if (is_cv(e, b) && is_pow2(e->v[b].c)) return ev_bin(e, OP_MUL, a, ev_const(e, 1.0 / e->v[b].c));
         break;
     case OP_POW:
+        if (is_cval(e, a, E_D)) return ev_un(e, OP_EXP, b); /* до x² → x·x: e^2 = exp(2), как e^x */
         if (is_cv(e, b)) {
             double c = e->v[b].c;
             if (c == 1.0) return a;
@@ -211,7 +215,11 @@ static int ev_bin(Emit *e, int op, int a, int b)
             if (c == 0.5) return ev_un(e, OP_SQRT, a);
             if (c == 0.0) return ev_const(e, 1.0);
         }
-        if (is_cval(e, a, E_D)) return ev_un(e, OP_EXP, b);
+        break;
+    case OP_ROOT:
+        if (is_cval(e, b, 2.0)) return ev_un(e, OP_SQRT, a);
+        if (is_cval(e, b, 3.0)) return ev_un(e, OP_CBRT, a);
+        if (is_cval(e, b, 1.0)) return a;
         break;
     case OP_LOGB:
         if (is_cval(e, a, 2.0)) return ev_un(e, OP_LOG2, b);
@@ -220,6 +228,7 @@ static int ev_bin(Emit *e, int op, int a, int b)
         break;
     default: break;
     }
+    if (is_cv(e, a) && is_cv(e, b)) return ev_const(e, op_bin(op, e->v[a].c, e->v[b].c));
     memset(&v, 0, sizeof v);
     v.kind = VK_INS;
     v.op = (uint8_t)op;
@@ -244,14 +253,15 @@ static int emit_impl(Emit *e, int idx)
             int base = emit_node(e, n->a);
             if (base < 0) return -1;
             if (ast_rational(e->t, n->b, &p, &q) && q > 1) {
-                if (q % 2 == 1) {
-                    double dp = (double)p, dq = (double)q, hi, lo;
-                    if (p == 1 && q == 3) return ev_un(e, OP_CBRT, base);
-                    hi = dp / dq;
-                    lo = fma(-hi, dq, dp) / dq; /* точный остаток p - hi·q (безошибочное преобразование) */
+                double dp = (double)p, dq = (double)q, hi, lo;
+                if (p == 1 && q == 3) return ev_un(e, OP_CBRT, base);
+                hi = dp / dq;
+                lo = fma(-hi, dq, dp) / dq; /* точный остаток p - hi·q (безошибочное преобразование) */
+                if (q % 2 == 1)
                     return ev_tern(e, (p % 2 != 0) ? OP_RPOWO : OP_RPOWE, base, ev_const(e, hi), ev_const(e, lo));
-                }
-                /* чётный знаменатель — обычная степень (x < 0 вне области) */
+                /* чётный знаменатель: x < 0 вне области; показатель вида k/2^m (1/2, 3/4)
+                 * точен в double — обычная степень, иначе (1/6, 5/6) — пара hi + lo */
+                if (lo != 0) return ev_tern(e, OP_RPOWP, base, ev_const(e, hi), ev_const(e, lo));
             }
             return ev_bin(e, OP_POW, base, emit_node(e, n->b));
         }
@@ -265,7 +275,13 @@ static int emit_node(Emit *e, int idx)
     int r;
     if (idx < 0 || e->failed) return -1;
     if (idx < e->memo_n && e->memo[idx] >= 0) return e->memo[idx];
+    if (e->depth >= MAX_RECURSION) { /* защита стека на любом вводе */
+        e->failed = 1;
+        return -1;
+    }
+    e->depth++;
     r = emit_impl(e, idx);
+    e->depth--;
     if (idx < e->memo_n && r >= 0) e->memo[idx] = r;
     return r;
 }

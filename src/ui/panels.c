@@ -2,20 +2,22 @@
 
 /* ===================== списки ===================== */
 
-static HBITMAP swatch_bitmap(uint32_t color, int sz)
+/* метка цвета графика: сглаженный кружок на фоне списка */
+static HBITMAP swatch_bitmap(uint32_t color, int sz, int visible)
 {
     HDC sdc = GetDC(NULL), dc = CreateCompatibleDC(sdc);
     HBITMAP bmp = CreateCompatibleBitmap(sdc, sz, sz);
     HGDIOBJ old = SelectObject(dc, bmp);
-    RECT r = {0, 0, sz, sz};
-    HBRUSH bg = CreateSolidBrush(GetSysColor(COLOR_WINDOW));
-    HBRUSH br = CreateSolidBrush(RGB((color >> 16) & 255, (color >> 8) & 255, color & 255));
-    FillRect(dc, &r, bg);
-    InflateRect(&r, -1, -sz / 4);
-    FillRect(dc, &r, br);
+    RECT r = {0, 0, sz, sz}, c;
+    COLORREF cc = RGB((color >> 16) & 255, (color >> 8) & 255, color & 255);
+    int d = sz * 9 / 16;
+    FillRect(dc, &r, T.br_surface);
+    c.left = (sz - d) / 2;
+    c.top = (sz - d) / 2;
+    c.right = c.left + d;
+    c.bottom = c.top + d;
+    paint_round_rect(dc, &c, d / 2, visible ? cc : T.surface, cc, T.surface);
     SelectObject(dc, old);
-    DeleteObject(bg);
-    DeleteObject(br);
     DeleteDC(dc);
     ReleaseDC(NULL, sdc);
     return bmp;
@@ -23,14 +25,14 @@ static HBITMAP swatch_bitmap(uint32_t color, int sz)
 
 void update_graph_list(void)
 {
-    int i, sz = S(16);
+    int i, sz = S(22);
     A.updating = 1;
     SendMessageW(A.graphs, WM_SETREDRAW, FALSE, 0);
     SendMessageW(A.graphs, LVM_DELETEALLITEMS, 0, 0);
     if (A.il) ImageList_Destroy(A.il);
     A.il = ImageList_Create(sz, sz, ILC_COLOR32, A.scene.ng > 0 ? A.scene.ng : 1, 4);
     for (i = 0; i < A.scene.ng; i++) {
-        HBITMAP b = swatch_bitmap(A.scene.g[i].style.color, sz);
+        HBITMAP b = swatch_bitmap(A.scene.g[i].style.color, sz, A.scene.g[i].style.visible);
         ImageList_Add(A.il, b, NULL);
         DeleteObject(b);
     }
@@ -71,7 +73,7 @@ void refresh_graph_row(int i)
     wchar_t wid[32];
     HBITMAP b;
     if (i < 0 || i >= A.scene.ng) return;
-    b = swatch_bitmap(A.scene.g[i].style.color, S(16));
+    b = swatch_bitmap(A.scene.g[i].style.color, S(22), A.scene.g[i].style.visible);
     ImageList_Replace(A.il, i, b, NULL);
     DeleteObject(b);
     memset(&it, 0, sizeof it);
@@ -84,90 +86,87 @@ void refresh_graph_row(int i)
 
 void sync_width_combo(void)
 {
-    static const double widths[] = {0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10};
-    int i, best = 3;
-    double w = (A.selected >= 0 && A.selected < A.scene.ng) ? A.scene.g[A.selected].style.width : 2.0, bd = 1e9;
-    for (i = 0; i < 11; i++)
-        if (fabs(widths[i] - w) < bd) {
-            bd = fabs(widths[i] - w);
-            best = i;
-        }
-    SendMessageW(A.cb_width, CB_SETCURSEL, (WPARAM)best, 0);
-    EnableWindow(A.cb_width, A.selected >= 0);
-    EnableWindow(A.b_color, A.selected >= 0);
-    EnableWindow(A.b_svg1, A.selected >= 0);
+    int on = A.selected >= 0 && A.selected < A.scene.ng;
+    EnableWindow(A.b_wdec, on);
+    EnableWindow(A.b_winc, on);
+    EnableWindow(A.b_color, on);
+    EnableWindow(A.b_svg1, on);
+    InvalidateRect(A.b_color, NULL, FALSE);
+    InvalidateRect(A.wnd, &A.width_rc, FALSE);
+}
+
+/* строка таблицы точек; lParam = вид·10⁸ + график·10⁵ + номер (вид: 0 — ось, 1 — экстремум, 2 — пересечение графиков) */
+static void put_point_row(int row, LPARAM lp, const wchar_t *num, const wchar_t *where, double x, double y, const wchar_t *kind)
+{
+    LVITEMW it;
+    wchar_t buf[64];
+    char nb[64];
+    memset(&it, 0, sizeof it);
+    it.mask = LVIF_TEXT | LVIF_PARAM;
+    it.iItem = row;
+    it.pszText = (LPWSTR)num;
+    it.lParam = lp;
+    SendMessageW(A.points, LVM_INSERTITEMW, 0, (LPARAM)&it);
+    it.mask = LVIF_TEXT;
+    it.iSubItem = 1;
+    it.pszText = (LPWSTR)where;
+    SendMessageW(A.points, LVM_SETITEMTEXTW, (WPARAM)row, (LPARAM)&it);
+    fmt_shortest(x, nb, 64);
+    u2w(nb, buf, 64);
+    it.iSubItem = 2;
+    it.pszText = buf;
+    SendMessageW(A.points, LVM_SETITEMTEXTW, (WPARAM)row, (LPARAM)&it);
+    fmt_shortest(y, nb, 64);
+    u2w(nb, buf, 64);
+    it.iSubItem = 3;
+    it.pszText = buf;
+    SendMessageW(A.points, LVM_SETITEMTEXTW, (WPARAM)row, (LPARAM)&it);
+    it.iSubItem = 4;
+    it.pszText = (LPWSTR)kind;
+    SendMessageW(A.points, LVM_SETITEMTEXTW, (WPARAM)row, (LPARAM)&it);
 }
 
 void update_points_list(void)
 {
     int i, k, row = 0;
-    wchar_t buf[128];
-    char nb[64], nb2[64];
+    wchar_t num[16], where[32];
     SendMessageW(A.points, WM_SETREDRAW, FALSE, 0);
     SendMessageW(A.points, LVM_DELETEALLITEMS, 0, 0);
     for (i = 0; i < A.scene.ng && row < 5000; i++) {
         const Graph *g = &A.scene.g[i];
         if (!g->style.visible) continue;
+        swprintf(num, 16, L"%d", i + 1);
         for (k = 0; k < g->nis && row < 5000; k++) {
             const Isect *p = &g->is[k];
-            LVITEMW it;
-            memset(&it, 0, sizeof it);
-            swprintf(buf, 128, L"%d", i + 1);
-            it.mask = LVIF_TEXT | LVIF_PARAM;
-            it.iItem = row;
-            it.pszText = buf;
-            it.lParam = (LPARAM)(i * 100000 + k);
-            SendMessageW(A.points, LVM_INSERTITEMW, 0, (LPARAM)&it);
-            it.mask = LVIF_TEXT;
-            it.iSubItem = 1;
-            it.pszText = (LPWSTR)axis_name(p->axis);
-            SendMessageW(A.points, LVM_SETITEMTEXTW, (WPARAM)row, (LPARAM)&it);
-            if (p->kind == RK_SEGMENT) {
-                if (p->axis == AXIS_OX) {
-                    fmt_shortest(p->x, nb, 64);
-                    fmt_shortest(p->x2, nb2, 64);
-                    {
-                        wchar_t a[64], b[64];
-                        u2w(nb, a, 64);
-                        u2w(nb2, b, 64);
-                        swprintf(buf, 128, L"[%ls; %ls]", a, b);
-                    }
-                } else {
-                    wcscpy(buf, L"0");
-                }
+            LPARAM lp = (LPARAM)(i * 100000 + k);
+            if (p->kind == RK_SEGMENT) { /* отрезок совпадения с осью: [начало; конец] в столбце x или y */
+                wchar_t a[64], b[64], seg[140];
+                char na[64], nb2[64];
+                put_point_row(row, lp, num, axis_name(p->axis), p->x, p->y, kind_name(p->kind));
+                fmt_shortest(p->axis == AXIS_OX ? p->x : p->y, na, 64);
+                fmt_shortest(p->axis == AXIS_OX ? p->x2 : p->y2, nb2, 64);
+                u2w(na, a, 64);
+                u2w(nb2, b, 64);
+                swprintf(seg, 140, L"[%ls; %ls]", a, b);
+                ListView_SetItemText(A.points, row, p->axis == AXIS_OX ? 2 : 3, seg);
             } else {
-                fmt_shortest(p->x, nb, 64);
-                u2w(nb, buf, 128);
+                put_point_row(row, lp, num, axis_name(p->axis), p->x, p->y, kind_name(p->kind));
             }
-            it.iSubItem = 2;
-            it.pszText = buf;
-            SendMessageW(A.points, LVM_SETITEMTEXTW, (WPARAM)row, (LPARAM)&it);
-            if (p->kind == RK_SEGMENT && p->axis == AXIS_OY) {
-                fmt_shortest(p->y, nb, 64);
-                fmt_shortest(p->y2, nb2, 64);
-                {
-                    wchar_t a[64], b[64];
-                    u2w(nb, a, 64);
-                    u2w(nb2, b, 64);
-                    swprintf(buf, 128, L"[%ls; %ls]", a, b);
-                }
-            } else {
-                fmt_shortest(p->y, nb, 64);
-                u2w(nb, buf, 128);
-            }
-            it.iSubItem = 3;
-            it.pszText = buf;
-            SendMessageW(A.points, LVM_SETITEMTEXTW, (WPARAM)row, (LPARAM)&it);
-            it.iSubItem = 4;
-            it.pszText = (LPWSTR)kind_name(p->kind);
-            SendMessageW(A.points, LVM_SETITEMTEXTW, (WPARAM)row, (LPARAM)&it);
             row++;
         }
+        for (k = 0; k < g->nex && row < 5000; k++, row++)
+            put_point_row(row, (LPARAM)(100000000 + i * 100000 + k), num, L"—", g->ex[k].x, g->ex[k].y,
+                          g->ex[k].kind == EX_MAX ? L"максимум" : L"минимум");
+    }
+    for (k = 0; k < A.scene.ncr && row < 5000; k++, row++) {
+        const Crossing *c = &A.scene.cr[k];
+        swprintf(num, 16, L"%d∩%d", c->a + 1, c->b + 1);
+        swprintf(where, 32, L"графики");
+        put_point_row(row, (LPARAM)(200000000 + k), num, where, c->x, c->y, L"пересечение");
     }
     SendMessageW(A.points, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(A.points, NULL, TRUE);
-    swprintf(buf, 128, L"Пересечения с осями (в видимой области): %d", row);
-    SetWindowTextW(A.l_points, buf);
+    set_points_header(row);
 }
 
 /* сообщения: ошибки ввода, значения констант, предупреждения вычисления */

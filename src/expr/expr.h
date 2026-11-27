@@ -66,6 +66,10 @@ double ev_eval_err(Evaluator *e, double s0, double e0, double s1, double e1, dou
  * Константы программы — те же double. Используется при финальном выборе корня. */
 long double ev_eval_ld(Evaluator *e, double s0, double s1);
 
+/* Набор векторных инструкций пакетного режима: "AVX", "SSE2" или "нет"
+ * (ядра на ассемблере, expr/vm_x64.S; GRAPHER_NO_SIMD=1 — отключить). */
+const char *ev_simd_name(void);
+
 #ifdef __cplusplus
 }
 #endif

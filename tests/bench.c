@@ -37,8 +37,34 @@ static void run(const char *text, double x0, double x1, double y0, double y1)
     scene_free(&s);
 }
 
+/* пропускная способность пакетного режима VM (один поток): нс на точку */
+static void run_vm(const char *text)
+{
+    ExprError err;
+    Program *p = expr_compile(text, -1, &err);
+    Evaluator *e = ev_new(p);
+    static double t[4096], out[4096];
+    int i, k, reps = 2000;
+    double best = 1e9, sink = 0;
+    for (i = 0; i < 4096; i++) t[i] = -10 + 20.0 * i / 4096;
+    for (k = 0; k < 5; k++) {
+        double t0 = now_ms();
+        for (i = 0; i < reps; i++) ev_eval_batch(e, 0, t, 0.37, out, 4096);
+        t0 = now_ms() - t0;
+        if (t0 < best) best = t0;
+        sink += out[17];
+    }
+    printf("VM %-30s %6.2f ns/point (%d instr.)%s\n", text, best * 1e6 / (reps * 4096.0), prog_size(p), sink == 12345 ? " " : "");
+    ev_free(e);
+    prog_free(p);
+}
+
 int main(void)
 {
+    printf("SIMD: %s\n", ev_simd_name());
+    run_vm("x^2 + y^2 - 16");
+    run_vm("(x^3 - 2x)/(x^2 + 1) + |x| - sqrt(x^2 + y^2)");
+    run_vm("sin(x y) - 0.5");
     printf("threads: %d, canvas 1200x900, best of 5\n", par_threads());
     run("y = sin(x)", -10, 10, -7.5, 7.5);
     run("y = tan(x)", -10, 10, -7.5, 7.5);

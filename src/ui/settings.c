@@ -2,18 +2,37 @@
 
 /* ===================== INI ===================== */
 
+/* Каталог данных: если рядом с exe уже лежит grapher.ini — переносной режим (всё рядом
+ * с программой), иначе %APPDATA%\Grapher: из Program Files записать нельзя. */
 void ini_init(void)
 {
-    DWORD n = GetModuleFileNameW(NULL, A.ini, MAX_PATH);
+    wchar_t exe_ini[MAX_PATH];
+    DWORD n = GetModuleFileNameW(NULL, exe_ini, MAX_PATH), r;
     wchar_t *sl;
     HANDLE h;
-    if (n == 0 || n >= MAX_PATH) {
-        A.ini[0] = 0;
-        return;
+    A.datadir[0] = 0;
+    A.ini[0] = 0;
+    if (n > 0 && n < MAX_PATH) {
+        sl = wcsrchr(exe_ini, L'\\');
+        if (sl) sl[1] = 0;
+        if (wcslen(exe_ini) + 12 < MAX_PATH) {
+            wcscpy(A.datadir, exe_ini);
+            wcscat(exe_ini, L"grapher.ini");
+            if (GetFileAttributesW(exe_ini) != INVALID_FILE_ATTRIBUTES) wcscpy(A.ini, exe_ini);
+        }
     }
-    sl = wcsrchr(A.ini, L'\\');
-    if (sl) sl[1] = 0;
-    wcscat(A.ini, L"grapher.ini");
+    if (!A.ini[0]) {
+        r = GetEnvironmentVariableW(L"APPDATA", A.datadir, MAX_PATH - 32);
+        if (r > 0 && r < MAX_PATH - 32) {
+            wcscat(A.datadir, L"\\Grapher\\");
+            CreateDirectoryW(A.datadir, NULL);
+        }
+        if (wcslen(A.datadir) + 12 < MAX_PATH) {
+            wcscpy(A.ini, A.datadir);
+            wcscat(A.ini, L"grapher.ini");
+        }
+    }
+    if (!A.ini[0]) return;
     /* UTF-16 файл, чтобы WritePrivateProfileStringW сохранял любые символы */
     h = CreateFileW(A.ini, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
     if (h != INVALID_HANDLE_VALUE) {
@@ -61,8 +80,7 @@ void load_settings(void)
                     total += 2;
                 }
             }
-            SetWindowTextW(A.edit, text);
-            free(text);
+            A.loaded_text = text; /* окна ещё нет — текст попадёт в редактор при запуске */
         }
     }
     n = GetPrivateProfileIntW(L"styles", L"count", 0, A.ini);
@@ -92,21 +110,37 @@ void load_settings(void)
         }
     }
     A.show_pts = GetPrivateProfileIntW(L"options", L"show_points", 1, A.ini) != 0;
+    A.curve_labels = GetPrivateProfileIntW(L"options", L"curve_labels", 1, A.ini) != 0;
+    A.extrema = GetPrivateProfileIntW(L"options", L"extrema", 1, A.ini) != 0;
+    A.pi_ticks = GetPrivateProfileIntW(L"options", L"pi_ticks", 0, A.ini) != 0;
+    A.autoplot = GetPrivateProfileIntW(L"options", L"autoplot", 1, A.ini) != 0;
+    A.theme_mode = GetPrivateProfileIntW(L"options", L"theme", THEME_SYSTEM, A.ini);
+    if (A.theme_mode < THEME_SYSTEM || A.theme_mode > THEME_DARK) A.theme_mode = THEME_SYSTEM;
+    A.panel_w = GetPrivateProfileIntW(L"options", L"panel_width", 440, A.ini);
+    for (i = 0; i < MAX_RECENT; i++) {
+        swprintf(key, 32, L"file%d", i);
+        GetPrivateProfileStringW(L"recent", key, L"", A.recent[i], MAX_PATH, A.ini);
+    }
 }
 
 void save_settings(void)
 {
-    int len, i, n = 0;
-    wchar_t *wt, *p, key[32], buf[EXPR_MAX_LINE + 4];
+    int i, n = 0;
+    wchar_t *wt = NULL, *p, key[32], buf[EXPR_MAX_LINE + 4];
+    char *u;
     if (!A.ini[0]) return;
     WritePrivateProfileStringW(L"input", NULL, NULL, A.ini); /* очистить секцию */
-    len = GetWindowTextLengthW(A.edit);
-    wt = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)(len + 1));
+    u = editor_text_utf8(); /* строки через '\n' */
+    if (u) {
+        int wl = MultiByteToWideChar(CP_UTF8, 0, u, -1, NULL, 0);
+        wt = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)(wl > 0 ? wl : 1));
+        if (wt) MultiByteToWideChar(CP_UTF8, 0, u, -1, wt, wl);
+        free(u);
+    }
     if (wt) {
-        GetWindowTextW(A.edit, wt, len + 1);
         p = wt;
         for (;;) {
-            wchar_t *e = wcsstr(p, L"\r\n");
+            wchar_t *e = wcschr(p, L'\n');
             size_t L = e ? (size_t)(e - p) : wcslen(p);
             if (L > EXPR_MAX_LINE) L = EXPR_MAX_LINE;
             buf[0] = L'"';
@@ -116,7 +150,7 @@ void save_settings(void)
             swprintf(key, 32, L"line%d", n++);
             WritePrivateProfileStringW(L"input", key, buf, A.ini);
             if (!e) break;
-            p = e + 2;
+            p = e + 1;
         }
         free(wt);
     }
@@ -141,4 +175,16 @@ void save_settings(void)
         ini_put_double(L"view", L"uy", A.vs.uy);
     }
     WritePrivateProfileStringW(L"options", L"show_points", A.show_pts ? L"1" : L"0", A.ini);
+    WritePrivateProfileStringW(L"options", L"curve_labels", A.curve_labels ? L"1" : L"0", A.ini);
+    WritePrivateProfileStringW(L"options", L"extrema", A.extrema ? L"1" : L"0", A.ini);
+    WritePrivateProfileStringW(L"options", L"pi_ticks", A.pi_ticks ? L"1" : L"0", A.ini);
+    WritePrivateProfileStringW(L"options", L"autoplot", A.autoplot ? L"1" : L"0", A.ini);
+    swprintf(buf, 32, L"%d", A.theme_mode);
+    WritePrivateProfileStringW(L"options", L"theme", buf, A.ini);
+    swprintf(buf, 32, L"%d", A.panel_w);
+    WritePrivateProfileStringW(L"options", L"panel_width", buf, A.ini);
+    for (i = 0; i < MAX_RECENT; i++) {
+        swprintf(key, 32, L"file%d", i);
+        WritePrivateProfileStringW(L"recent", key, A.recent[i][0] ? A.recent[i] : NULL, A.ini);
+    }
 }

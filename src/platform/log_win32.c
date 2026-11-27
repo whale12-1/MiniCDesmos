@@ -18,9 +18,19 @@ static int g_counts[3];
 static const char *const lv_names[] = {"ИНФО", "ПРЕДУПР", "ОШИБКА"};
 static const char *const cat_names[] = {"система", "ввод", "вычисление", "отрисовка", "файл"};
 
+#define LOG_MAX_BYTES (1L << 20) /* больше 1 МБ — журнал переименовывается в grapher.log.1 */
+
 static int try_open(const wchar_t *p)
 {
-    FILE *f = _wfopen(p, L"ab");
+    FILE *f;
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (GetFileAttributesExW(p, GetFileExInfoStandard, &fa) && (fa.nFileSizeHigh || fa.nFileSizeLow > LOG_MAX_BYTES)) {
+        wchar_t old[MAX_PATH * 2 + 4];
+        _snwprintf(old, sizeof old / sizeof old[0] - 1, L"%ls.1", p);
+        old[sizeof old / sizeof old[0] - 1] = 0;
+        MoveFileExW(p, old, MOVEFILE_REPLACE_EXISTING); /* ротация: хранится один предыдущий журнал */
+    }
+    f = _wfopen(p, L"ab");
     if (!f) return 0;
     if (ftell(f) == 0) {
         fseek(f, 0, SEEK_END);

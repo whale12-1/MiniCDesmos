@@ -36,6 +36,8 @@ const FuncDef g_funcs[] = {
     {"max", OP_MAX, FK_MINMAX, 2, MAX_ARGS}, {"mod", OP_MOD, FK_BIN, 2, 2},
     {"atan2", OP_ATAN2, FK_BIN, 2, 2},  {"hypot", OP_HYPOT, FK_BIN, 2, 2},
     {"pow", OP_POW, FK_POW, 2, 2},      {"root", OP_POW, FK_ROOT, 2, 2},
+    {"erf", OP_ERF, FK_UN, 1, 1},       {"sinc", OP_SINC, FK_UN, 1, 1},
+    {"clamp", OP_MIN, FK_CLAMP, 3, 3},
 };
 const int g_nfuncs = (int)(sizeof g_funcs / sizeof g_funcs[0]);
 

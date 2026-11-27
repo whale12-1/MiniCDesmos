@@ -254,6 +254,24 @@ static void test_exactness(void)
     Program *p1, *p2, *p3;
     Evaluator *e1, *e2, *e3;
     printf("\n== exactness ==\n");
+    /* new functions: erf, sinc, clamp, root with a variable degree */
+    exact("erf(x)", 0, 0, 0);
+    exact("sinc(x)", 0, 0, 1);
+    exact("clamp(x, 0, 1)", 5, 0, 1);
+    exact("clamp(x, 0, 1)", -5, 0, 0);
+    exact("clamp(x, 0, 1)", 0.25, 0, 0.25);
+    exact("root(x, y)", -8, 3, -2);
+    exact("root(x, y)", 1e300, 3, 1e100);
+    exact("x^(1/6)", 64, 0, 2);
+    exact("round(x)", 0.49999999999999994, 0, 0);
+    exact("10!", 0, 0, 3628800);
+    {
+        ExprError er;
+        Program *pp = expr_compile("sin(x)^2 + 3sin(x)^2 cos(x)", -1, &er);
+        check(pp && prog_size(pp) == 6 && prog_regs(pp) == 7 && prog_uses_var(pp, 0) && !prog_uses_var(pp, 1),
+              "CSE: sin(x)^2 + 3sin(x)^2 cos(x) -> %d instructions, %d registers, uses x only", prog_size(pp), prog_regs(pp));
+        prog_free(pp);
+    }
     exact("(-8)^(1/3)", 0, 0, -2);
     exact("(-8)^(2/3)", 0, 0, 4);
     exact("(-32)^(4/5)", 0, 0, 16);
@@ -628,9 +646,25 @@ static void test_docs(void)
         }
         expr_doc_free(&d);
     }
-    /* Not executed (would kill the process): "f0(x) = x + 1" + "f_k(x) = f_(k-1)(f_(k-1)(x))" for k=1..16
-     * -> STATUS_STACK_OVERFLOW (0xC00000FD) inside expr_doc_parse; k <= 15 works. */
-    warn("SKIPPED crash case: 17-line doc f0(x)=x+1, f_k(x)=f_(k-1)(f_(k-1)(x)) k=1..16 overflows the stack in expr_doc_parse");
+    /* formerly a stack-overflow crash: f_k(x) = f_(k-1)(f_(k-1)(x)) gives depth 2^k after substitution;
+     * now every recursive pass is depth-limited and deep lines fail with a message */
+    {
+        static char buf[4096];
+        int k, n, nerr = 0;
+        strcpy(buf, "f0(x) = x + 1\n");
+        for (k = 1; k <= 40; k++) {
+            n = (int)strlen(buf);
+            snprintf(buf + n, sizeof buf - n, "f%d(x) = f%d(f%d(x))\n", k, k - 1, k - 1);
+        }
+        strcat(buf, "y = f40(x)\ny = f10(x)");
+        expr_doc_parse(buf, &d);
+        for (k = 0; k < d.count; k++) nerr += d.lines[k].has_error;
+        check(nerr > 0 && d.lines[d.count - 2].has_error && !d.lines[d.count - 1].has_error &&
+                  LE(0, d.lines[d.count - 1].f, 1, 0) == 1025,
+              "deep nesting f_k(x)=f_(k-1)(f_(k-1)(x)), k=1..40: no crash, %d lines rejected, f10(1) = %.17g", nerr,
+              d.lines[d.count - 1].f ? LE(0, d.lines[d.count - 1].f, 1, 0) : NAN);
+        expr_doc_free(&d);
+    }
 }
 
 /* ===================== 7. formatting ===================== */
@@ -713,9 +747,9 @@ static void test_fmt(void)
         check(badlab == 0, "fmt_tick labels distinct and within 1%% of step over %d random views (%d bad) %s", views, badlab, w);
         check(badstep == 0, "ticks_make spacing within [40,160] px for 80 px request (%d bad)", badstep);
     }
-    fmt_tick(3 * 0.1, &(Ticks){0.1, 0.02, 0, 0}, -1, 1, buf, sizeof buf);
+    fmt_tick(3 * 0.1, &(Ticks){0.1, 0.02, 0, 0, 0, 0}, -1, 1, buf, sizeof buf);
     check(strcmp(buf, "0.3") == 0, "fmt_tick(0.30000000000000004, step .1) = \"%s\"", buf);
-    fmt_tick(1e-17, &(Ticks){0.1, 0.02, 0, 0}, -1, 1, buf, sizeof buf);
+    fmt_tick(1e-17, &(Ticks){0.1, 0.02, 0, 0, 0, 0}, -1, 1, buf, sizeof buf);
     check(strcmp(buf, "0") == 0, "fmt_tick(1e-17, step .1) = \"%s\"", buf);
     {
         ViewState vs;

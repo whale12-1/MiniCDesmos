@@ -65,11 +65,29 @@ static inline double ev1(Evaluator *ev, int var, double other, double t)
 /* В double у функции бывает несколько подряд идущих «точных нулей»
  * (exp(x)-2 = 0 и в 0.6931471805599453, и в ...454). Спуск по соседним
  * double с оценкой |f| в повышенной точности выбирает ближайший к истинному корню. */
+/* f(c) = 0, но c ≠ 0 лишь из-за антипереполнения у кратного корня: x³ = 0 уже при
+ * |x| < 1.7·10⁻¹⁰⁸. Если f = 0 и в нуле, и на промежуточных точках между c и 0
+ * (по порядку double), это один отрезок нулей — корень ровно 0. */
+static double snap_zero(Evaluator *ev, int var, double other, double c)
+{
+    int k;
+    if (c == 0 || ev1(ev, var, other, 0.0) != 0) return c;
+    for (k = 1; k <= 3; k++) {
+        double m = ord_mid(0.0, c);
+        if (k == 1) m = ord_mid(0.0, m);
+        if (k == 3) m = ord_mid(m, c);
+        if (ev1(ev, var, other, m) != 0) return c;
+    }
+    return 0.0;
+}
+
 static double polish_zero(Evaluator *ev, int var, double other, double c)
 {
 #if LDBL_MANT_DIG > 53
-    long double fc = fabsl(var == 0 ? ev_eval_ld(ev, c, other) : ev_eval_ld(ev, other, c));
+    long double fc;
     int k;
+    c = snap_zero(ev, var, other, c);
+    fc = fabsl(var == 0 ? ev_eval_ld(ev, c, other) : ev_eval_ld(ev, other, c));
     if (!isfinite(fc)) return c;
     for (k = 0; k < 64 && fc != 0; k++) {
         double l = nextafter(c, -INFINITY), r = nextafter(c, INFINITY);
@@ -86,9 +104,7 @@ static double polish_zero(Evaluator *ev, int var, double other, double c)
         }
     }
 #else
-    (void)ev;
-    (void)var;
-    (void)other;
+    c = snap_zero(ev, var, other, c);
 #endif
     return c;
 }
@@ -395,8 +411,16 @@ int find_roots(const Program *f, const Program *df, int var, double other, doubl
             double fc = pp[k].f, fl = pp[k - 1].f, fr = pp[k + 1].f;
             if (!isfinite(fc)) continue;
             if (fc == 0) {
-                if (rs_push(out, pp[k].t, pp[k].t, pp[k].kind == 2 ? RK_EDGE : RK_EXACT) < 0) goto oom;
+                double z = pp[k].kind == 2 ? pp[k].t : polish_zero(ef, var, other, pp[k].t);
+                if (rs_push(out, z, z, pp[k].kind == 2 ? RK_EDGE : RK_EXACT) < 0) goto oom;
                 continue;
+            }
+            /* край области определения — корень, только если f к нему убывает по модулю:
+             * у ln x на краю 4.9·10⁻³²⁴ значение −744 (оценка погрешности бесконечна,
+             * т.к. шаг выходит из области), а у √(x² − 2) у √2 — 2·10⁻⁸ */
+            if (pp[k].kind == 2) {
+                double fn = isfinite(fl) ? fl : fr;
+                if (!isfinite(fn) || !(fabs(fc) < 0.5 * fabs(fn))) continue;
             }
             /* касание: соседи того же знака (или вне области) и |f| в пределах погрешности */
             if ((!isfinite(fl) || fl == 0 || (fl > 0) == (fc > 0)) && (!isfinite(fr) || fr == 0 || (fr > 0) == (fc > 0)) &&
@@ -453,5 +477,95 @@ done:
     free(fv);
     free(gv);
     free(inseg);
+    return ret;
+}
+
+/* ===================== пересечения двух функций ===================== */
+
+/* h(t) = f(t) − g(t) в double и в long double (для выбора из двух соседей) */
+static double hdiff(Evaluator *ef, Evaluator *eg, double t) { return ev_eval(ef, t, 0.0) - ev_eval(eg, t, 0.0); }
+static long double hdiff_ld(Evaluator *ef, Evaluator *eg, double t)
+{
+    return ev_eval_ld(ef, t, 0.0) - ev_eval_ld(eg, t, 0.0);
+}
+
+int find_crossings(const Program *f, const Program *g, double a, double b, int nsamp, int maxroots, RootSet *out)
+{
+    Evaluator *ef = NULL, *eg = NULL;
+    double *t = NULL, *fv = NULL, *gv = NULL;
+    int N = nsamp < 16 ? 16 : nsamp, i, ret = 0;
+    out->n = 0;
+    out->truncated = 0;
+    if (!(a < b) || !isfinite(a) || !isfinite(b)) return 0;
+    ef = ev_new(f);
+    eg = ev_new(g);
+    t = (double *)malloc(sizeof(double) * (size_t)(N + 1));
+    fv = (double *)malloc(sizeof(double) * (size_t)(N + 1));
+    gv = (double *)malloc(sizeof(double) * (size_t)(N + 1));
+    if (!ef || !eg || !t || !fv || !gv) {
+        ret = -1;
+        goto done;
+    }
+    for (i = 0; i < N; i++) t[i] = a + (double)i * ((b - a) / N);
+    t[N] = b;
+    ev_eval_batch(ef, 0, t, 0.0, fv, N + 1);
+    ev_eval_batch(eg, 0, t, 0.0, gv, N + 1);
+    for (i = 0; i <= N; i++) {
+        double sc = fabs(fv[i]) + fabs(gv[i]);
+        fv[i] -= gv[i]; /* fv = h = f − g */
+        /* gv — порог значимости: разность меньше 64·ε·(|f| + |g|) неотличима от шума
+         * округления (совпадающие функции, например (x−1)²(x+2) и x³ − 3x + 2) */
+        gv[i] = 64 * DBL_EPSILON * sc;
+    }
+    for (i = 0; i < N && out->n < maxroots; i++) {
+        double p = t[i], q = t[i + 1], hp = fv[i], hq = fv[i + 1];
+        if (!isfinite(hp) || !isfinite(hq)) continue;
+        if (fabs(hp) <= gv[i] || fabs(hq) <= gv[i + 1]) continue;
+        if (hp == 0) {
+            if (rs_push(out, p, p, RK_EXACT) < 0) goto oom;
+            continue;
+        }
+        if ((hp > 0) != (hq > 0) && hq != 0) {
+            /* бисекция в порядковом пространстве double до соседей */
+            double lo = p, hi = q, hlo = hp, hhi = hq, h0 = fabs(hp - hq);
+            int k;
+            for (k = 0; k < 80 && ord_dist(lo, hi) > 1; k++) {
+                double m = ord_mid(lo, hi), hm = hdiff(ef, eg, m);
+                if (!isfinite(hm)) break;
+                if (hm == 0) {
+                    lo = hi = m;
+                    hlo = hhi = 0;
+                    break;
+                }
+                if ((hm > 0) == (hlo > 0)) {
+                    lo = m;
+                    hlo = hm;
+                } else {
+                    hi = m;
+                    hhi = hm;
+                }
+            }
+            /* разрыв (1/x против 0): перепад на соседях не сжимается */
+            if (lo != hi && !(fabs(hlo - hhi) <= 0.5 * h0)) continue;
+            {
+                double r = lo;
+                if (lo != hi) {
+                    long double la = fabsl(hdiff_ld(ef, eg, lo)), lb = fabsl(hdiff_ld(ef, eg, hi));
+                    r = (isfinite(la) && isfinite(lb)) ? (la <= lb ? lo : hi) : (fabs(hlo) <= fabs(hhi) ? lo : hi);
+                }
+                if (rs_push(out, r, r, RK_CROSS) < 0) goto oom;
+            }
+        }
+    }
+    if (out->n >= maxroots) out->truncated = 1;
+    goto done;
+oom:
+    ret = -1;
+done:
+    ev_free(ef);
+    ev_free(eg);
+    free(t);
+    free(fv);
+    free(gv);
     return ret;
 }

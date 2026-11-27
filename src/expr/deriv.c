@@ -14,6 +14,7 @@ typedef struct DCtx {
     int *memo;
     int memo_n;
     int unsupported;
+    int depth; /**< текущая глубина рекурсии (≤ MAX_RECURSION) */
 } DCtx;
 
 static int is_num(const Ast *t, int i, double v) { return i >= 0 && t->n[i].kind == NK_NUM && t->n[i].num == v; }
@@ -122,6 +123,10 @@ static int deriv_impl(DCtx *d, int idx)
         case OP_ROUND:
         case OP_TRUNC:
         case OP_SIGN: return d_num(d, 0); /* почти всюду */
+        case OP_ERF: /* 2/√π · e^(−u²) */
+            return d_mul(d, d_mul(d, d_num(d, 1.1283791670955126), d_un(d, OP_EXP, d_neg(d, d_pow(d, u, 2)))), du);
+        case OP_SINC: /* (cos u − sinc u) / u */
+            return d_mul(d, d_div(d, d_sub(d, d_un(d, OP_COS, u), idx), u), du);
         default: d->unsupported = 1; return d_num(d, NAN);
         }
     case NK_BIN:
@@ -169,6 +174,9 @@ static int deriv_impl(DCtx *d, int idx)
             if (is_num(d->t, du, 0)) return d_div(d, d_div(d, dw, w), lu);
             return d_div(d, d_sub(d, d_mul(d, d_div(d, dw, w), lu), d_mul(d, lw, d_div(d, du, u))), d_pow(d, lu, 2));
         }
+        case OP_ROOT: /* r = u^(1/w): r′ = r·(u′/(w·u) − ln|u|·w′/w²) */
+            return d_mul(d, idx, d_sub(d, d_div(d, du, d_mul(d, w, u)),
+                                       d_div(d, d_mul(d, d_un(d, OP_LN, d_un(d, OP_ABS, u)), dw), d_pow(d, w, 2))));
         default: d->unsupported = 1; return d_num(d, NAN);
         }
     default: d->unsupported = 1; return d_num(d, NAN);
@@ -180,7 +188,13 @@ static int deriv(DCtx *d, int idx)
     int r;
     if (idx < 0) return -1;
     if (idx < d->memo_n && d->memo[idx] != -2) return d->memo[idx];
+    if (d->depth >= MAX_RECURSION) { /* стек не переполнится ни на каком вводе */
+        if (!d->t->overflow) d->t->overflow = AST_OVF_DEPTH;
+        return -1;
+    }
+    d->depth++;
     r = deriv_impl(d, idx);
+    d->depth--;
     if (idx < d->memo_n) d->memo[idx] = r;
     return r;
 }

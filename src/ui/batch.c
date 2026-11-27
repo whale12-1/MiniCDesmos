@@ -3,6 +3,7 @@
 /* ===================== пакетный режим (командная строка) =====================
  * grapher.exe [--input файл.txt] [--view x0 x1 y0 y1] [--size W H] [--select N]
  *             [--hover X Y] [--svg файл.svg] [--svg-one N файл.svg] [--snapshot файл.png] [--no-ini]
+ *             [--theme light|dark] [--pi]
  * При --svg/--svg-one/--snapshot программа выполняет действия и завершается. */
 
 /* снимок окна (с рамкой DWM, без невидимых полей) */
@@ -68,6 +69,11 @@ void parse_cli(void)
         } else if (!wcscmp(a, L"--snapshot") && i + 1 < argc) C.snapshot = argv[++i];
         else if (!wcscmp(a, L"--select") && i + 1 < argc) C.select = _wtoi(argv[++i]);
         else if (!wcscmp(a, L"--no-ini")) C.no_ini = 1;
+        else if (!wcscmp(a, L"--pi")) C.pi = 1;
+        else if (!wcscmp(a, L"--theme") && i + 1 < argc) {
+            const wchar_t *t = argv[++i];
+            C.theme = !wcscmp(t, L"dark") ? THEME_DARK : (!wcscmp(t, L"light") ? THEME_LIGHT : 0);
+        }
         else if (!wcscmp(a, L"--size") && i + 2 < argc) {
             C.w = _wtoi(argv[++i]);
             C.h = _wtoi(argv[++i]);
@@ -121,7 +127,7 @@ void load_input_file(const wchar_t *path)
                     w[o++] = t[i];
                 }
                 w[o] = 0;
-                SetWindowTextW(A.edit, w);
+                editor_set_text(w);
                 free(t);
             }
             free(w);

@@ -162,15 +162,20 @@ static int build_builtin(Parser *p, const FuncDef *f, int *args, int nargs, int 
     case FK_LOG:
         if (nargs == 1) return mk_un(p->t, OP_LN, args[0], &ref);
         return mk_bin(p->t, OP_LOGB, args[0], args[1], &ref); /* log(основание, x) */
-    case FK_ROOT: {                                            /* root(x, n) = x^(1/n) */
-        int one = mk_num(p->t, 1.0, &ref);
-        int inv = mk_bin(p->t, OP_DIV, one, args[1], &ref);
+    case FK_ROOT: { /* root(x, n): постоянное n — x^(1/n) (точная дробь p/q), иначе операция ROOT */
+        long long pp, qq;
+        int one, inv;
+        if (args[1] < 0 || !ast_rational(p->t, args[1], &pp, &qq)) return mk_bin(p->t, OP_ROOT, args[0], args[1], &ref);
+        one = mk_num(p->t, 1.0, &ref);
+        inv = mk_bin(p->t, OP_DIV, one, args[1], &ref);
         return mk_bin(p->t, OP_POW, args[0], inv, &ref);
     }
     case FK_MINMAX:
         r = args[0];
         for (i = 1; i < nargs; i++) r = mk_bin(p->t, f->op, r, args[i], &ref);
         return r;
+    case FK_CLAMP: /* clamp(x, a, b) = min(max(x, a), b) */
+        return mk_bin(p->t, OP_MIN, mk_bin(p->t, OP_MAX, args[0], args[1], &ref), args[2], &ref);
     default: return -1;
     }
 }

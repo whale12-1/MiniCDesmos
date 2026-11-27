@@ -86,6 +86,10 @@ void fmt_tick(double v, const Ticks *t, double lo, double hi, char *buf, int cap
     double amax = fabs(lo) > fabs(hi) ? fabs(lo) : fabs(hi);
     int ls = (int)floor(log10(t->step) + 1e-9);
     char tmp[64];
+    if (t->pnum > 0) { /* деления кратны π */
+        fmt_tick_pi(llround(v / t->step), t, buf, cap);
+        return;
+    }
     if (fabs(v) < t->step * 1e-6) {
         snprintf(buf, (size_t)cap, "0");
         return;

@@ -327,3 +327,75 @@ void cv_ring(Canvas *c, double cx, double cy, double r, double width, uint32_t r
         }
     }
 }
+
+/* ---- скруглённые прямоугольники: знаковое расстояние (SDF) до контура ----
+ * d < 0 внутри, d > 0 снаружи; покрытие пикселя = clamp(½ − d, 0, 1). */
+static double sdf_round_rect(double px, double py, double cx, double cy, double hw, double hh, double r)
+{
+    double qx = fabs(px - cx) - (hw - r), qy = fabs(py - cy) - (hh - r);
+    double ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0, in = qx > qy ? qx : qy;
+    return sqrt(ox * ox + oy * oy) + (in < 0 ? in : 0) - r;
+}
+
+void cv_round_rect(Canvas *c, double x0, double y0, double x1, double y1, double r, uint32_t rgb, double alpha)
+{
+    double cx = 0.5 * (x0 + x1), cy = 0.5 * (y0 + y1), hw = 0.5 * (x1 - x0), hh = 0.5 * (y1 - y0);
+    int X0 = (int)floor(x0) - 1, X1 = (int)ceil(x1) + 1, Y0 = (int)floor(y0) - 1, Y1 = (int)ceil(y1) + 1, x, y;
+    if (r > hw) r = hw;
+    if (r > hh) r = hh;
+    if (X0 < 0) X0 = 0;
+    if (Y0 < 0) Y0 = 0;
+    if (X1 > c->w) X1 = c->w;
+    if (Y1 > c->h) Y1 = c->h;
+    for (y = Y0; y < Y1; y++) {
+        uint32_t *row = c->px + (size_t)y * c->stride;
+        for (x = X0; x < X1; x++) {
+            double d = sdf_round_rect(x + 0.5, y + 0.5, cx, cy, hw, hh, r), cov = 0.5 - d;
+            if (cov <= 0) continue;
+            if (cov > 1) cov = 1;
+            row[x] = blend(row[x], rgb, alpha256(cov * alpha));
+        }
+    }
+}
+
+void cv_round_frame(Canvas *c, double x0, double y0, double x1, double y1, double r, double width, uint32_t rgb,
+                    double alpha)
+{
+    double cx = 0.5 * (x0 + x1), cy = 0.5 * (y0 + y1), hw = 0.5 * (x1 - x0), hh = 0.5 * (y1 - y0), hwid = 0.5 * width;
+    int X0 = (int)floor(x0) - 2, X1 = (int)ceil(x1) + 2, Y0 = (int)floor(y0) - 2, Y1 = (int)ceil(y1) + 2, x, y;
+    if (r > hw) r = hw;
+    if (r > hh) r = hh;
+    if (X0 < 0) X0 = 0;
+    if (Y0 < 0) Y0 = 0;
+    if (X1 > c->w) X1 = c->w;
+    if (Y1 > c->h) Y1 = c->h;
+    for (y = Y0; y < Y1; y++) {
+        uint32_t *row = c->px + (size_t)y * c->stride;
+        for (x = X0; x < X1; x++) {
+            double d = fabs(sdf_round_rect(x + 0.5, y + 0.5, cx, cy, hw, hh, r)), cov = hwid + 0.5 - d;
+            if (cov <= 0) continue;
+            if (cov > 1) cov = 1;
+            row[x] = blend(row[x], rgb, alpha256(cov * alpha));
+        }
+    }
+}
+
+/* мягкая тень: непрозрачность спадает линейно на blur пикселей от контура */
+void cv_shadow(Canvas *c, double x0, double y0, double x1, double y1, double r, double blur, uint32_t rgb, double alpha)
+{
+    double cx = 0.5 * (x0 + x1), cy = 0.5 * (y0 + y1), hw = 0.5 * (x1 - x0), hh = 0.5 * (y1 - y0);
+    int X0 = (int)floor(x0 - blur), X1 = (int)ceil(x1 + blur), Y0 = (int)floor(y0 - blur), Y1 = (int)ceil(y1 + blur), x, y;
+    if (X0 < 0) X0 = 0;
+    if (Y0 < 0) Y0 = 0;
+    if (X1 > c->w) X1 = c->w;
+    if (Y1 > c->h) Y1 = c->h;
+    for (y = Y0; y < Y1; y++) {
+        uint32_t *row = c->px + (size_t)y * c->stride;
+        for (x = X0; x < X1; x++) {
+            double d = sdf_round_rect(x + 0.5, y + 0.5, cx, cy, hw, hh, r), k;
+            if (d >= blur) continue;
+            k = d <= 0 ? 1 : 1 - d / blur;
+            row[x] = blend(row[x], rgb, alpha256(k * k * alpha));
+        }
+    }
+}

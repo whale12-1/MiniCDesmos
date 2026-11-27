@@ -1,4 +1,7 @@
 build/
+build-qt/
+dist/
+grapher-qt.ini
 report/data/
 report/*.docx
 __pycache__/

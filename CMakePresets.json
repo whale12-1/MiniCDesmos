@@ -1,0 +1,108 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "ucrt64",
+      "displayName": "MSYS2 UCRT64 (gcc 14, как в CI)",
+      "description": "Компилятор и windres из C:/msys64/ucrt64/bin",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "C:/msys64/ucrt64/bin/gcc.exe",
+        "CMAKE_CXX_COMPILER": "C:/msys64/ucrt64/bin/g++.exe",
+        "CMAKE_RC_COMPILER": "C:/msys64/ucrt64/bin/windres.exe"
+      }
+    },
+    {
+      "name": "strawberry",
+      "displayName": "Strawberry Perl / WinLibs (gcc 13)",
+      "description": "Компилятор и windres из C:/Strawberry/c/bin",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "C:/Strawberry/c/bin/gcc.exe",
+        "CMAKE_CXX_COMPILER": "C:/Strawberry/c/bin/g++.exe",
+        "CMAKE_RC_COMPILER": "C:/Strawberry/c/bin/windres.exe"
+      }
+    },
+    {
+      "name": "path",
+      "displayName": "gcc из PATH",
+      "description": "Берётся первый gcc/g++/windres в PATH; полезно на других машинах",
+      "inherits": "base"
+    },
+    {
+      "name": "qt",
+      "displayName": "Qt 6.10 + MinGW 13.1 (C:/Qt)",
+      "description": "Qt-фронтенд; свой MinGW из C:/Qt/Tools/mingw1310_64 (ABI Qt)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-qt",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "C:/Qt/Tools/mingw1310_64/bin/gcc.exe",
+        "CMAKE_CXX_COMPILER": "C:/Qt/Tools/mingw1310_64/bin/g++.exe",
+        "CMAKE_RC_COMPILER": "C:/Qt/Tools/mingw1310_64/bin/windres.exe",
+        "CMAKE_PREFIX_PATH": "C:/Qt/6.10.0/mingw_64"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "ucrt64",
+      "configurePreset": "ucrt64"
+    },
+    {
+      "name": "strawberry",
+      "configurePreset": "strawberry"
+    },
+    {
+      "name": "path",
+      "configurePreset": "path"
+    },
+    {
+      "name": "qt",
+      "configurePreset": "qt"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "ucrt64",
+      "configurePreset": "ucrt64",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "strawberry",
+      "configurePreset": "strawberry",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "path",
+      "configurePreset": "path",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "qt",
+      "configurePreset": "qt",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

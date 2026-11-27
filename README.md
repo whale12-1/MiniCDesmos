@@ -24,9 +24,66 @@
 winget install BrechtSanders.WinLibs.POSIX.UCRT
 ```
 
+### CMake + Ninja (Windows, без MSYS2-шелла)
+
+Основной способ для Windows: CMake ≥ 3.21 и Ninja (проверено на CMake 3.29,
+Ninja 1.12, GCC 14.2 из MSYS2 UCRT64 и GCC 13.2 WinLibs). Дополнительно
+ничего ставить не нужно, если `gcc` уже есть — компилятор и `windres` берутся
+из готовых пресетов `CMakePresets.json`:
+
+```powershell
+cmake --preset ucrt64            # или strawberry / path
+cmake --build --preset ucrt64
+ctest --preset ucrt64 --output-on-failure
+```
+
+Результат — `build/grapher.exe` (один статический файл, без DLL), рядом
+`build/test_core.exe` и `build/bench.exe`. Пресеты отличаются только
+компилятором: `ucrt64` — MSYS2 UCRT64 (как в CI), `strawberry` — WinLibs из
+Strawberry Perl, `path` — первый `gcc` из `PATH`. При смене пресета в том же
+каталоге `build/` добавьте `--fresh`.
+
+| Цель CMake | Что делает |
+|---|---|
+| `cmake --build build` | программа `build/grapher.exe` |
+| `ctest --test-dir build --output-on-failure` | тесты ядра и парсера (Catch2 v2) |
+| `cmake --build build --target bench-run` | скорость VM и построения сцены |
+| `cmake --build build --target check-examples` | SVG всех `examples/*.txt` сравниваются с эталонами `tests/golden/` |
+| `cmake --build build --target golden` | пересоздать эталоны после осознанного изменения вывода |
+| `cmake --build build --target clean` | удалить объектные файлы |
+
+CMake-сборка не требует POSIX-шелла: ассемблер `*.S` собирается тем же `gcc`
+(язык ASM), `res/app.rc` — через `windres`, а пустой `default-manifest.o`
+(иначе он конфликтует с `res/app.manifest`) готовится из `res/empty_manifest.c`.
+Подробности и разбор ошибок — в [BUILD.md](BUILD.md).
+
+### Qt-версия интерфейса (Qt 6 Widgets)
+
+Второй фронтенд — тот же движок (`expr`/`numeric`/`scene`), но интерфейс целиком
+на Qt, без Win32-контролов: `QPlainTextEdit` с подсветкой и волнистым
+подчёркиванием ошибок, холст на `QPainter`, списки графиков и ошибок, меню,
+экспорт SVG/PNG, тёмная тема.
+
+```powershell
+cmake --preset qt           # Qt 6.10 + MinGW 13.1 из C:\Qt (ABI Qt)
+cmake --build --preset qt
+scripts\run-qt.ps1          # запуск с DLL Qt в PATH
+```
+
+Результат — `build-qt\grapher-qt.exe`. Портативную папку/архив (exe + DLL через
+`windeployqt`) собирает `scripts\package-qt.ps1`. Пакетный режим тот же:
+`grapher-qt.exe --input examples\03_roots.txt --view -4 4 -3 4 --svg out.svg --png out.png`.
+
+### Make (MSYS2 / POSIX-шелл, CI)
+
 ```bash
 mingw32-make
 ```
+
+Рецепты Makefile написаны для `sh` (`mkdir -p`, `cmp`, циклы `for`), поэтому
+`mingw32-make` нужно запускать из MSYS2/Git Bash либо из PowerShell так:
+`C:\msys64\usr\bin\make.exe`. Простой `mingw32-make` из `cmd`/PowerShell
+работать не будет — для них есть CMake-сборка выше.
 
 Результат — `build/grapher.exe` (один статический файл, без DLL).
 
@@ -142,6 +199,23 @@ grapher.exe --input f.txt --svg-one 2 graph2.svg --snapshot window.png --no-ini 
 | `--theme light\|dark`, `--pi` | тема, деления кратны π |
 | `--no-ini` | не читать и не писать `grapher.ini` |
 
+### Режим «начальник» (шутка, легко отменяется)
+
+Для Qt-версии есть намеренно непредсказуемое управление — включается только
+скриптом и только на один запуск (переменная окружения `GRAPHER_PRANK`):
+
+```powershell
+tools\prank.ps1                 # уровень 1: колесо наоборот, «плывущие» подписи
+tools\prank.ps1 -Level 2        # полный хаос: ещё и перетаскивание/масштаб/фокус
+tools\prank.ps1 -Off            # обычный запуск
+```
+
+Вернуть обычное управление: **Ctrl+Shift+F12** прямо в программе или просто
+закрыть и запустить `scripts\run-qt.ps1` — настройки нигде не сохраняются.
+Кнопок, пунктов меню и подсказок про этот режим в интерфейсе нет: окно в
+пранковом запуске выглядит ровно как обычное, меняется только поведение
+(паник-клавиша в интерфейсе не показана).
+
 ## Структура репозитория
 
 ```
@@ -153,13 +227,19 @@ src/          исходный код (C11 и ассемблер x86-64), по �
   output/     вывод: растеризатор (линии, SDF-скругления, тени), кадр, SVG, PNG (deflate)
   platform/   служебный слой: пул потоков, таймер, журнал, управляющее слово x87 (fpu_x64.S)
   ui/         интерфейс Win32: окно, редактор, холст, темы, элементы, справка, пакетный режим
+  qt/         интерфейс Qt 6 Widgets: окно, холст на QPainter, подсветка, режим «начальник»
 res/          значок, манифест (Common Controls v6, DPI), ресурсы, снимки окна
-tests/        модульные тесты ядра, эталоны mpmath, эталонные SVG примеров, замер скорости
+tests/        модульные тесты ядра, тесты парсера на Catch2 v2, эталоны mpmath, SVG, бенчмарк
 examples/     наборы выражений для проверки и пакетного режима
 report/       генератор отчёта .docx и блок-схемы (report/figures)
-tools/        генераторы таблиц (gen_tables.py) и значка (make_icon.py)
-.github/      CI: сборка, тесты, бенчмарк, сравнение примеров
+third_party/  catch2/catch.hpp — Catch2 v2.13.10 (single header)
+tools/        генераторы таблиц (gen_tables.py), значка (make_icon.py), prank.ps1
+scripts/      run-qt.ps1 (запуск с DLL Qt), package-qt.ps1 (портативная папка/архив)
+cmake/        скрипт сравнения примеров с эталонами для CMake
+CMakeLists.txt, CMakePresets.json  сборка CMake + Ninja (ucrt64 / strawberry / path / qt)
 Makefile      сборка (mingw32-make)
+BUILD.md      краткая инструкция по сборке и разбор частых ошибок
+.github/      CI: CMake+Ninja, Makefile, Qt 6, тесты, бенчмарк, релиз по тегу
 ```
 
 ## Архитектура
@@ -369,6 +449,17 @@ x² + y² = 16 — 3,4 мс, sin(xy) = 0,5 — 6,7 мс (вместе со вс�
 ## Тесты
 
 `mingw32-make test` собирает `tests/test_core.c` с ядром; код возврата — число FAIL.
+Парсер и язык выражений дополнительно проверяются тестами **Catch2 v2**
+(`tests/test_parser_catch.cpp`, single header `third_party/catch2/catch.hpp`):
+разбор и приоритеты, неявное умножение, юникод-запись, встроенные функции,
+рациональные степени, тексты/позиции ошибок, документ, производные, пакетный
+режим и устойчивость к мусорному вводу — 557 проверок в 32 кейсах.
+
+```powershell
+cmake --build build --target test_parser   # или просто ctest --preset ucrt64
+build\test_parser.exe [тег]                # например, build\test_parser.exe "[parser]"
+```
+
 Эталоны (`tests/reference_data.h`) посчитаны независимо библиотекой mpmath с 320 битами:
 
 ```bash

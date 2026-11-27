@@ -685,7 +685,7 @@ static int sigdigits(const char *s)
 static void test_fmt(void)
 {
     int i, bad = 0, longer = 0;
-    char buf[64], wbuf[64] = "";
+    char buf[64], wbuf[128] = "";
     printf("\n== fmt_shortest / fmt_tick / ticks / view ==\n");
     for (i = 0; i < 200000; i++) {
         double v = i < 150000 ? rnd_double() : ldexp((double)(rng() >> 12), -1074) * ((i & 1) ? -1 : 1);

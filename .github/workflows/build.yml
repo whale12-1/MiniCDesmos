@@ -1,6 +1,10 @@
-# Сборка, тесты и бенчмарк на Windows (MSYS2 UCRT64: GCC + GNU Make + binutils).
-# Артефакт — build/grapher.exe. check-examples сравнивает SVG примеров с эталонами;
-# эталоны зависят от libm сборки, поэтому расхождение не валит сборку, а видно в логе.
+# Сборка, тесты и упаковка на Windows.
+#
+#   cmake   — CMake + Ninja (GCC из MSYS2 UCRT64): программа, тесты ядра и
+#             Catch2-тесты парсера, бенчмарк, артефакты;
+#   make    — прежний путь (Makefile + mingw32-make);
+#   qt      — Qt 6 из MSYS2 UCRT64: grapher-qt.exe и пакетный SVG/PNG-смоук;
+#   release — по тегу v*: портативный архив (windeployqt) в GitHub Release.
 name: build
 
 on:
@@ -8,7 +12,40 @@ on:
   pull_request:
 
 jobs:
-  windows:
+  cmake:
+    name: CMake + Ninja
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+      - name: Configure
+        run: cmake --preset ucrt64
+      - name: Build
+        run: cmake --build --preset ucrt64
+      - name: Тесты (ядро + парсер)
+        run: ctest --preset ucrt64 --output-on-failure
+      - name: Бенчмарк
+        run: cmake --build build --target bench-run
+      - name: Примеры против эталонов (не валит сборку)
+        run: cmake --build build --target check-examples
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grapher-cmake
+          path: |
+            build/grapher.exe
+            build/test_core.exe
+            build/test_parser.exe
+            build/bench.exe
+
+  make:
+    name: Makefile (MSYS2)
     runs-on: windows-latest
     defaults:
       run:
@@ -25,10 +62,84 @@ jobs:
         run: build/test_core.exe
       - name: Скорость
         run: build/bench.exe
-      - name: Примеры против эталонов
-        run: make check-examples
-        continue-on-error: true
+
+  qt:
+    name: Qt 6 Widgets
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-svg
+      - name: Configure (Qt из UCRT64)
+        run: >-
+          cmake -S . -B build-qt -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=C:/msys64/ucrt64/bin/gcc.exe
+          -DCMAKE_CXX_COMPILER=C:/msys64/ucrt64/bin/g++.exe
+          -DCMAKE_RC_COMPILER=C:/msys64/ucrt64/bin/windres.exe
+          -DCMAKE_PREFIX_PATH=C:/msys64/ucrt64
+      - name: Build
+        run: cmake --build build-qt --target grapher_qt
+      - name: Пакетный смоук (offscreen, SVG + PNG)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          build-qt/grapher-qt.exe --input examples/03_roots.txt --view -4 4 -3 4 \
+            --size 1200 800 --no-ini --pi --svg build-qt/smoke.svg --png build-qt/smoke.png
+          test -s build-qt/smoke.svg && test -s build-qt/smoke.png
       - uses: actions/upload-artifact@v4
         with:
-          name: grapher
-          path: build/grapher.exe
+          name: grapher-qt
+          path: build-qt/grapher-qt.exe
+
+  release:
+    name: Портативный архив (тег v*)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [qt]
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-svg
+            zip
+      - name: Сборка Qt-версии
+        run: |
+          cmake -S . -B build-qt -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=C:/msys64/ucrt64/bin/gcc.exe \
+            -DCMAKE_CXX_COMPILER=C:/msys64/ucrt64/bin/g++.exe \
+            -DCMAKE_RC_COMPILER=C:/msys64/ucrt64/bin/windres.exe \
+            -DCMAKE_PREFIX_PATH=C:/msys64/ucrt64
+          cmake --build build-qt --target grapher_qt
+      - name: Упаковка (windeployqt + zip)
+        run: |
+          mkdir -p dist/Grapher-Qt
+          cp build-qt/grapher-qt.exe dist/Grapher-Qt/
+          if command -v windeployqt >/dev/null 2>&1; then
+            windeployqt --release --no-translations dist/Grapher-Qt/grapher-qt.exe
+          else
+            echo "windeployqt не найден: DLL Qt в архив не попали" > dist/Grapher-Qt/README-DLL.txt
+          fi
+          (cd dist && zip -r Grapher-Qt-win64.zip Grapher-Qt)
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Grapher-Qt-win64.zip
+          generate_release_notes: true
